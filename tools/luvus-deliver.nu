@@ -898,12 +898,34 @@ def --env main [
   let deadline = ((date now) + $timeout)
   # GitHub counts these conclusions as passing a required check.
   let passing = [success neutral skipped]
+  let waiting_since = (date now)
+  mut previous_checks = []
+  mut previous_build = null
   loop {
-    let latest = $check | each {|name|
+    let runs = $check | each {|name|
       ^gh api --method GET $"repos/($slug)/commits/($sha)/check-runs" -f $"check_name=($name)"
       | from json
       | get check_runs
-      | where status == completed
+    }
+    let current = $runs | enumerate | each {|entry|
+      let name = ($check | get $entry.index)
+      $entry.item | sort-by id | last | default {name: $name, status: missing}
+      | select --optional name status conclusion started_at completed_at details_url html_url
+    }
+    for entry in ($current | enumerate) {
+      if $entry.item != ($previous_checks | get --optional $entry.index) {
+        report-check $entry.item $waiting_since
+      }
+    }
+    $previous_checks = $current
+    let build = (nixbot-progress $current $slug $sha)
+    if $build != null and $build != $previous_build {
+      delivery-progress nixbot $build working
+      $previous_build = $build
+    }
+    let latest = $runs | enumerate | each {|entry|
+      let name = ($check | get $entry.index)
+      $entry.item | where status == completed
       | sort-by completed_at
       | last
       | default { name: $name, conclusion: null }
@@ -912,14 +934,18 @@ def --env main [
     let failed = $latest | where conclusion != null and conclusion not-in $passing
     if ($failed | is-not-empty) {
       let first = $failed | first
+      if $previous_build != null { delivery-progress nixbot $"($first.name) concluded ($first.conclusion)" error }
       error make { msg: $"`($first.name)` concluded ($first.conclusion) on ($short): ($first.html_url? | default '')" }
     }
     let pending = $latest | where conclusion == null | get name
-    if ($pending | is-empty) { break }
+    if ($pending | is-empty) {
+      if $previous_build != null { delivery-progress nixbot 'Required checks passed' done }
+      break
+    }
     if (date now) > $deadline {
+      if $previous_build != null { delivery-progress nixbot 'Timed out waiting for required checks' error }
       error make { msg: $"Timed out after ($timeout) waiting for ($pending | str join ', ') on ($short)." }
     }
-    print $"Waiting for ($pending | str join ', ') on ($short)."
     sleep $poll
   }
   ^git -C $root push --quiet origin $"($sha):refs/heads/main"
@@ -943,4 +969,43 @@ def --env main [
   }
   report-hosts $root $sha ($verdict | select deployed canaries destinations)
   prune-delivered $root $caller $sha $branch
+}
+
+def delivery-progress [id: string, msg: string, state: string] {
+  print $"($id) · ($msg)"
+  if ($env.PST_FILE? | is-not-empty) {
+    try {
+      {id: $id, msg: $msg, state: $state, time: (date now)}
+      | to json --raw | $in + (char nl) | save --append $env.PST_FILE
+    } catch { null } | ignore
+  }
+}
+
+def report-check [run: record, waiting_since: datetime] {
+  let start = ($run.started_at? | default $waiting_since | into datetime)
+  let end = ($run.completed_at? | default (date now) | into datetime)
+  let elapsed = ($end - $start | format duration sec)
+  let status = ($run.conclusion? | default $run.status)
+  let link = ($run.details_url? | default $run.html_url?)
+  let message = ([$"($status) after ($elapsed)" $link] | compact | str join ' · ')
+  let state = if $run.status != completed { 'working' } else if $status in [success neutral skipped] { 'done' } else { 'error' }
+  delivery-progress $run.name $message $state
+}
+
+def nixbot-progress [runs: list<record>, slug: string, sha: string] {
+  let path = $"/repos/github/($slug)/builds/"
+  try {
+    let links = ($runs | where name in [nixbot/nix-build nixbot/nix-eval] | each {|run| $run.details_url? })
+    let parts = ($links | each {|link| $link | split row $path }
+      | where {|p| ($p | length) == 2 and $p.0 =~ '^https://[^/?#@]+$' and $p.1 =~ '^\d+$' }
+      | last)
+    if $parts == null { return null }
+    let detail = (http get --max-time 5sec $"($parts.0)/api($path)($parts.1)")
+    if $detail.build.commit_sha != $sha { return null }
+    let total = ($detail.attributes | length)
+    let finished = ($detail.attributes | where finished_at != null | length)
+    let running = ($detail.attributes | where status == building | get attr | sort)
+    let summary = $"($detail.build.status) · ($finished)/($total) attributes finished"
+    if ($running | is-empty) { $summary } else { $summary + $" · running ($running | str join ', ')" }
+  } catch { null }
 }

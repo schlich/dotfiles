@@ -24,6 +24,14 @@ and which Harmonia serves to the fleet, so a check rebuilds only what changed.
   roots the latest result of each attribute built on `main` or a `luvus/*`
   branch; a root expires 90 days after it was last refreshed.
 
+## Watching a delivery
+
+`luvus-deliver` prints check state changes, elapsed time, and links to the
+check details. When nixbot provides a build link for the delivery commit,
+it also reports the number of finished attributes and which ones are running.
+Jobs started with `job-log` show these updates in `watch-job` as well. The
+required GitHub check conclusions still determine when `main` can advance.
+
 ## What the App may do
 
 The App is private to `schlich` and asks for no more than nixbot needs to
