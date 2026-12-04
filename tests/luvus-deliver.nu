@@ -238,10 +238,18 @@ def main [script: path] {
     "esac"
   ] | str join "\n" | save ($bin | path join gh)
   ^chmod +x ($bin | path join gh)
+  # A honeycomb stub records what the delivery asks it to prune, and where.
+  let pruned = ($tmp | path join pruned)
+  [
+    "#!/bin/sh"
+    $"echo \"$PWD $*\" > '($pruned)'"
+  ] | str join "\n" | save ($bin | path join honeycomb)
+  ^chmod +x ($bin | path join honeycomb)
   let shipped = (do $case shipped { "docs/guide.md": "# Guide\n\nShipped.\n" })
   let path = ($env.PATH | each {|p| $p | split row (char esep) } | flatten | prepend $bin)
   let delivered = (with-env { PATH: $path } { do $run [--repo $repo] })
   $failures = ($failures | append (expect "a delivery fast-forwards main and the local main tasks start from" [(^git -C $origin rev-parse main | str trim) (^git -C $repo rev-parse main | str trim)] [$shipped $shipped]))
+  $failures = ($failures | append (expect "once main moves, a delivery prunes what main holds in the repository" (if ($pruned | path exists) { open --raw $pruned | str trim } else { "" }) $"(^git -C $repo rev-parse --show-toplevel | str trim) prune --yes"))
 
   # Once main moves, the delivery says what each deployed host needs and
   # the command that applies it, which names the host.
