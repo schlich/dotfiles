@@ -517,21 +517,21 @@
         honeycomb-census =
           let
             honeycomb = inputs.honeycomb.lib;
-            census = import ./lib/census {
+            comb = import ./lib/census {
               inherit lib honeycomb;
               root = ./.;
             };
             result = honeycomb.audit {
-              inherit census;
+              inherit comb;
               baseline = import ./lib/census/baseline.nix;
             };
           in
           pkgs.writeText "honeycomb-census" (
             assert lib.assertMsg (honeycomb.clean result)
               "honeycomb-census failed:\n${honeycomb.report result}";
-            lib.warnIf (result.grown != { })
-              "honeycomb: collections already over six grew: ${honeycomb.growth result}"
-              (builtins.toJSON census)
+            lib.warnIf (
+              result.grown != { }
+            ) "honeycomb: collections already over six grew: ${honeycomb.growth result}" (builtins.toJSON comb)
           );
         quota-advisor = pkgs.runCommand "quota-advisor-check" { nativeBuildInputs = [ pkgs.python3 ]; } ''
           cd ${./tools/quota-advisor}
