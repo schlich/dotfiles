@@ -7,7 +7,7 @@ reads the same `LOG.status.jsonl` that `watch-job` follows, and shows each
 phase as a bar from its first `working` report to `done` or `error`.
 
 It complements the OpenTelemetry traces that `ci dispatch` and `ci land` send
-the local viewer when they end (`docs/project/data/features/ci-traces.md`):
+the local viewer when they end (`docs/project/data/features/ci/ci-traces.md`):
 ci-trace is live, covers every job that reports status, and needs no viewer.
 
 ```nu

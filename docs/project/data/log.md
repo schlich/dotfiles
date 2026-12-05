@@ -8,7 +8,7 @@ to the current day's group.
 
 - **Tooling**: Added `ci-trace` (t134), a live trace timeline of every job's OSC
   7501 status reports, served by http-nu as a Datastar app ([Live trace timeline
-  of jobs](features/ci-trace-live.md)).
+  of jobs](features/ci/ci-trace-live.md)).
 - **Delivery**: Switched homelab's Tangled knot and spindle from public
   Tailscale Funnel to private tailnet-only Tailscale Serve (with
   `http.block_private_addresses = false`, `server.dev = true`, and
@@ -134,7 +134,7 @@ to the current day's group.
 
 ## 2026-11-21
 
-- **Retired**: [Reactive CI and Nix dashboard](features/ci-nix-dashboard.md).
+- **Retired**: [Reactive CI and Nix dashboard](features/ci/ci-nix-dashboard.md).
   homelab stops serving it on the tailnet's 8443, and its source and its two
   checks are removed; Fieldnotes' CI panel covers the same view.
 - **Architecture**: [Delivery risk](architecture/delivery-risk.md) no longer
@@ -249,7 +249,7 @@ to the current day's group.
   longer press links that open new tabs.
 - **Delivery**: Added Stately's hosted MCP server to shared AI client
   configuration; it is available on `main`.
-- **Delivery**: [Reactive CI and Nix dashboard](features/ci-nix-dashboard.md)
+- **Delivery**: [Reactive CI and Nix dashboard](features/ci/ci-nix-dashboard.md)
   implemented and deployed to homelab with tailnet-only HTTPS access; the live
   `/api/tower` feed returned fresh data.
 - **Setup**: Vendored the workspace into the dotfiles repository at

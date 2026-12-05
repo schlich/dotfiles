@@ -7,7 +7,7 @@ generated:
   at: 2026-12-05T21:15:00Z
 sources:
 - id: ci-trace
-  resource: modules/tooling/ai/ci-trace/README.md
+  resource: modules/tooling/ai/scripts/ci-trace/README.md
   title: ci-trace's README, keys, and design
 - id: common
   resource: modules/tooling/ai/shared/common.nix

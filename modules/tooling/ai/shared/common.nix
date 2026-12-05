@@ -38,8 +38,8 @@ let
     ];
   };
   sudoplz = pkgs.callPackage ./sudoplz.nix { };
-  # The live trace timeline of job status reports (../ci-trace/README.md).
-  ciTrace = pkgs.callPackage ../ci-trace/package.nix { };
+  # The live trace timeline of job status reports (../scripts/ci-trace/README.md).
+  ciTrace = pkgs.callPackage ../scripts/ci-trace/package.nix { };
   # Hides the 2026-07-28 MCP handshake from servers that claim it but
   # answer tools/list without its required fields (atuin 18.21 and 18.23).
   mcpLegacyHandshake = pkgs.writers.writePython3Bin "mcp-legacy-handshake" { } (
@@ -206,7 +206,7 @@ in
       ''
         export HOME="$TMPDIR/home"
         mkdir -p "$HOME"
-        cp -r ${../ci-trace} src
+        cp -r ${../scripts/ci-trace} src
         chmod -R u+w src
         http-nu eval src/tests/test.nu
         test -x ${lib.getExe ciTrace}
