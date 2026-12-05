@@ -115,9 +115,14 @@ sources.
 - The `ci` workflow's own status in ci repositories: its jobs appear through
   cross.stream, but `ci status` stays in the terminal.
 - Tangled and spindle CI, which `main` no longer gates on.
-- Porting `jj-main-changeset.ts` and `jj-shell-environment.ts` to OpenCode 2's
-  plugin API: the server rejects both V1 files today ("Plugin must export a
-  default definition with an id and an effect or setup function").
+- The V1 jj plugins. `jj-shell-environment.ts` was ported to OpenCode 2's plugin
+  API (an `id` and a `setup` function) and loads; besides `JJ_EDITOR` and
+  `PAGER` it strips the opencode wrapper's `LD_LIBRARY_PATH` prefix from shells
+  and local MCP servers, which a wrapper cannot do, so it stays a plugin.
+  `jj-main-changeset.ts`, which the server rejected ("Plugin must export a
+  default definition with an id and an effect or setup function"), was retired
+  on 2026-12-05 (task t121): `main` sits on `@-` in jj, and luvus worktrees
+  already keep agents off the main checkout.
 
 ## Key references
 

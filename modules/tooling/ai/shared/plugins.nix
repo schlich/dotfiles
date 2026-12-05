@@ -55,10 +55,6 @@ let
 in
 {
   dotfiles.tooling.opencodeConfig = {
-    jj-main-changeset = {
-      source = ../../../../plugins/jj-main-changeset.ts;
-      target = "jj-main-changeset.ts";
-    };
     jj-shell-environment = {
       source = shellEnvironment;
       target = "jj-shell-environment.ts";
