@@ -99,8 +99,8 @@ def main [script: path] {
   # past its mitigations pushes the branch and stops there.
   let pipeline = {|status: string|
     [{ id: "7", commit: "fixture", createdAt: "2026-01-01T00:00:00Z", workflows: [
-      { id: gate, name: gate, status: $status, startedAt: "2026-01-01T00:00:00Z", finishedAt: "2026-01-01T00:10:00Z" }
-      { id: checkmate, name: checkmate, status: failed }
+      { id: "gate.yml", name: "gate.yml", status: $status, startedAt: "2026-01-01T00:00:00Z", finishedAt: "2026-01-01T00:10:00Z" }
+      { id: "checkmate.yml", name: "checkmate.yml", status: failed }
     ] }] | to json
   }
   let gate_failed = ($tmp | path join gate-failed.json)

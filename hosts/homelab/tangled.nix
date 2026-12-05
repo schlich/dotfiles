@@ -31,7 +31,7 @@ rec {
   # owner-relative path names it in clone URLs.
   repo = {
     name = "dotfiles";
-    did = "did:plc:3ta3pjip7mu36b7dnznhoyri";
+    did = "did:plc:eyvsc3w6mzv3crzqnuasvsth";
     # Clones over tailnet HTTPS need no key: the switch units and the spindle
     # read the repository this way.
     https = "https://${knot.host}/${owner}/${repo.name}";

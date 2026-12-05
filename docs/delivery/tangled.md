@@ -132,7 +132,7 @@ after the delivery that adds the knot and spindle reaches homelab. Until step
    not used). Ensure `homelab`'s SSH key is published on the owner's ATProto
    account and the `dotfiles` repository exists on `knot.tail338351.ts.net`
    pointing at the `homelab.tail338351.ts.net` spindle; if its DID is not
-   `did:plc:3ta3pjip7mu36b7dnznhoyri`, put the new one in
+   `did:plc:eyvsc3w6mzv3crzqnuasvsth`, put the new one in
    `hosts/homelab/tangled.nix` and deliver that first.
 
 1. **Remotes.** In `~/Nix/dotfiles` on asus and `/home/schlich/dotfiles` on

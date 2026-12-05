@@ -487,15 +487,22 @@ def pipelines-for [sha: string] {
   | sort-by -c {|a, b| ($a.createdAt? | default "") < ($b.createdAt? | default "") }
 }
 
+# Strip a trailing .yml/.yaml extension so a spindle workflow reported by
+# filename ("gate.yml") matches `gateWorkflow = "gate"`.
+def workflow-stem [name: string] {
+  $name | str replace -r '\.ya?ml$' ''
+}
+
 # The gate's latest run on `sha`, with where to read it; null until the
 # spindle has one.
 def gate-run [sha: string] {
+  let target = (workflow-stem (gate-name))
   let runs = (pipelines-for $sha | each {|p|
-    $p.workflows | where {|w| ($w.name? | default $w.id) == (gate-name) } | each {|w| $w | insert pipeline $p.id }
+    $p.workflows | where {|w| (workflow-stem ($w.name? | default $w.id)) == $target } | each {|w| $w | insert pipeline $p.id }
   } | flatten)
   if ($runs | is-empty) { return null }
   let run = ($runs | last)
-  $run | insert url $"($repo_web)/pipelines/($run.pipeline)/workflow/(gate-name)"
+  $run | insert url $"($repo_web)/pipelines/($run.pipeline)/workflow/($run.id? | default (gate-name))"
 }
 
 # What each host's boot loaders keep at `rev`: for limine, systemd-boot,
