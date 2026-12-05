@@ -8,7 +8,6 @@
     ./shell/devenv.nix
     ./desktop/dicta.nix
     ./desktop/hex.nix
-    ./desktop/hokum.nix
     ./desktop/input-stack.nix
     ./vcs/jj-hunk.nix
     ./multiplexers/luvus.nix

@@ -6,8 +6,6 @@
     # Noctalia Minimizer: reversible window minimization for Niri (Noctalia
     # Shell plugin)
     noc-minimizer.url = "github:SwashX-dev/Noc-minimizer";
-    # Hokum, the notification daemon, which nixpkgs lacks. Its flake is on the
-    # default branch only; v0.1.3 predates it.
     dicta.url = "github:schlich/dicta";
     ai-usagebar.url = "github:akitaonrails/ai-usagebar";
     # The rule of six, the areas and the keys every context shares, with the

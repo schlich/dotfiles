@@ -98,10 +98,6 @@ in
         wallpaper.default.path = "${../../../wallpapers/niri-navigation.svg}";
         system.monitor.enabled = true;
 
-        # Hokum (hokum.nix) is the notification daemon. Noctalia leaves
-        # org.freedesktop.Notifications to it and keeps its internal toasts.
-        notification.enable_daemon = false;
-
         # Light by day, dark from sunset, on the sunrise/sunset schedule of
         # the location Noctalia resolves from the public IP. The shell
         # follows the app palette, and the GNOME color-scheme follows both.
@@ -212,8 +208,8 @@ in
               "claude_usage"
               "antigravity_usage"
             ];
-            # Hokum's tray icon holds notifications and Do not disturb.
             end = [
+              "notifications"
               "clipboard"
               "network"
               "bluetooth"
