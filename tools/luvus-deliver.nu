@@ -899,8 +899,10 @@ def --env main [
   # GitHub counts these conclusions as passing a required check.
   let passing = [success neutral skipped]
   let waiting_since = (date now)
-  mut previous_checks = []
-  mut previous_build = null
+  # Typed: a bare `null` would fix the type at `nothing`, and the first
+  # progress string nixbot reports could not be stored.
+  mut previous_checks: list<any> = []
+  mut previous_build: any = null
   loop {
     let runs = $check | each {|name|
       ^gh api --method GET $"repos/($slug)/commits/($sha)/check-runs" -f $"check_name=($name)"
