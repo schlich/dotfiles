@@ -28,6 +28,8 @@ as `jj shape`.
 
 [Traces of ci landings](features/ci-traces.md)
 
+[Live trace timeline of jobs](features/ci-trace-live.md)
+
 [marimo notebooks in Rex](features/rex-notebooks.md)
 
 [Rex integration in Luvus](features/rex-luvus.md)

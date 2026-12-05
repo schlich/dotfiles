@@ -6,6 +6,9 @@ to the current day's group.
 
 ## 2026-12-05
 
+- **Tooling**: Added `ci-trace` (t134), a live trace timeline of every job's OSC
+  7501 status reports, served by http-nu as a Datastar app ([Live trace timeline
+  of jobs](features/ci-trace-live.md)).
 - **Delivery**: Switched homelab's Tangled knot and spindle from public
   Tailscale Funnel to private tailnet-only Tailscale Serve (with
   `http.block_private_addresses = false`, `server.dev = true`, and

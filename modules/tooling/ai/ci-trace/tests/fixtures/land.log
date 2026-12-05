@@ -1,0 +1,5 @@
+Rebased 1 commits to destination.
+whitespace........Passed
+nixfmt........Passed
+error: home-manager-path failed
+built

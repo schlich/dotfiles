@@ -1,0 +1,20 @@
+{"time":"2026-10-24T15:10:00-05:00","state":"working","id":"agent","app":"ci","msg":"CI agent: publishing"}
+{"time":"2026-10-24T15:10:02-05:00","state":"working","id":"rebase","app":"ci","msg":"Rebasing onto trunk()"}
+{"time":"2026-10-24T15:10:06-05:00","state":"done","id":"rebase","app":"ci","msg":"Rebasing onto trunk()"}
+{"time":"2026-10-24T15:10:06-05:00","state":"working","id":"preflight","app":"ci","msg":"Running preflight"}
+{"time":"2026-10-24T15:10:14-05:00","state":"done","id":"preflight","app":"ci","msg":"Running preflight"}
+{"time":"2026-10-24T15:10:14-05:00","state":"working","id":"clearance","app":"ci","msg":"Waiting for local flake checks"}
+{"time":"2026-10-24T15:10:15-05:00","state":"working","id":"clearance/eval","app":"ci","msg":"evaluating checks 40%","progress":40}
+{"time":"2026-10-24T15:10:20-05:00","state":"working","id":"clearance/eval","app":"ci","msg":"evaluating checks 95%","progress":95}
+{"time":"2026-10-24T15:10:22-05:00","state":"done","id":"clearance/eval","app":"ci","msg":"evaluated 42 checks"}
+{"time":"2026-10-24T15:10:22-05:00","state":"working","id":"clearance/build","app":"ci","msg":"building 3 derivations"}
+{"time":"2026-10-24T15:10:28-05:00","state":"error","id":"clearance/build","app":"ci","msg":"home-manager-path failed: retrying"}
+{"time":"2026-10-24T15:10:29-05:00","state":"working","id":"clearance/build","app":"ci","msg":"building 3 derivations (retry)"}
+{"time":"2026-10-24T15:10:35-05:00","state":"done","id":"clearance/build","app":"ci","msg":"built"}
+{"time":"2026-10-24T15:10:35-05:00","state":"done","id":"clearance","app":"ci","msg":"local flake checks passed"}
+{"time":"2026-10-24T15:10:35-05:00","state":"blocked","id":"land","app":"ci","msg":"Waiting for trunk lock"}
+{"time":"2026-10-24T15:10:39-05:00","state":"done","id":"land","app":"ci","msg":"Landed topic on main at 194d4c93a3ec see https://example.invalid/commit/194d4c93"}
+{"time":"2026-10-24T15:10:41-05:00","state":"done","id":"mirror","app":"ci","msg":"Mirrored main to origin"}
+{"time":"2026-10-24T15:10:42-05:00","state":"done","id":"agent","app":"ci","msg":"CI agent: landed"}
+{"time":"2026-10-24T15:10:42-05:00","state":"done","app":"ci","msg":"Landed the topic"}
+{"time":"2026-10-24T15:10:42-05:00","state":"clear","app":"ci"}
