@@ -1,0 +1,18 @@
+# remoteChecks: disposable hosts, Clan's machines, homelab with modules it
+# has not adopted yet, the staged switch's revert in a VM, the exhaustive
+# jj-shape model, and the headless and primary closures. They report and
+# gate nothing. The spindle runs one workflow at a time, so they build
+# nightly from main rather than after every push, where they would hold up
+# the next gate; start a run by hand to check one sooner.
+when:
+  - event: schedule
+    schedule:
+      - cron: "H 9 * * *"
+  - event: [manual]
+engine: microvm
+image: nixos
+dependencies:
+  - nix-fast-build
+steps:
+  - name: remoteChecks
+    command: nix-fast-build --skip-cached --no-nom --no-link --eval-workers 1 --eval-max-memory-size 6144 --flake ".#remoteChecks.x86_64-linux"

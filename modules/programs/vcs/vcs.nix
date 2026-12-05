@@ -109,14 +109,26 @@ let
   # (crates/jj-shape/README.md there).
   jjShape = inputs.jj-graph.packages.${pkgs.stdenv.hostPlatform.system}.jj-shape;
   # dotfiles' delivery: luvus/integration to main once its risk verdict
-  # allows it and nixbot passes on it.
+  # allows it and the spindle's gate workflow passes on it.
   # It ends with `honeycomb prune --yes`, so nothing it delivered stays behind.
+  tangled = import ../../../hosts/homelab/tangled.nix;
   luvusDeliver = pkgs.writeNuScriptBin "luvus-deliver" (
     builtins.replaceStrings
-      [ "@reach@" "@honeycomb@" ]
+      [
+        "@reach@"
+        "@honeycomb@"
+        "@spindle@"
+        "@repo_did@"
+        "@repo_web@"
+        "@gate@"
+      ]
       [
         "${../../../tools/den-reach.nix}"
         (lib.getExe (inputs.honeycomb.overlays.default pkgs pkgs).honeycomb)
+        tangled.spindle.url
+        tangled.repo.did
+        tangled.repo.web
+        tangled.gateWorkflow
       ]
       (builtins.readFile ../../../tools/luvus-deliver.nu)
   );
@@ -214,9 +226,10 @@ in
       "--"
       (lib.getExe jjAiDescribe)
     ];
-    # GitHub (origin) holds dotfiles' trunk and topics. Elsewhere jj keeps
-    # its own remote defaults; a global trunk() broke every repository
-    # without that remote.
+    # The Tangled knot on homelab (origin) holds dotfiles' trunk and topics;
+    # a `github` remote, when a checkout has one, is the read-only mirror
+    # luvus-deliver pushes main to. Elsewhere jj keeps its own remote
+    # defaults; a global trunk() broke every repository without that remote.
     "--scope" = [
       {
         # The checkout and its luvus task workspaces (~/.luvus/worktrees,

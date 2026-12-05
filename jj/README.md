@@ -24,8 +24,6 @@ Earlier history of the workflow is here: `jj log -- jj/ci.nu`.
 What stays in this directory is this machine's glue around it:
 
 - `dashboard.nu` is `jj-dashboard`, below.
-- `webhook-setup.nu` and `WEBHOOK.md` set up the agent follow-up after
-  successful checks.
 - `receive-verification.nu` is homelab's forced command for the
   `config-verifications` account that `ci verify` appends to.
 

@@ -17,6 +17,8 @@ moves them.*
 
 ## Active
 
+[Move the forge to Tangled](plans/20261205-tangled-forge.md)
+
 [Give the workflow-status plugin a desktop
 part](plans/20261205-opencode-workflow-status-desktop.md)
 

@@ -1,0 +1,24 @@
+# The gate. luvus-deliver moves main only to a commit on which this
+# workflow succeeded (docs/delivery/tangled.md), so it must run on every
+# push of luvus/* (luvus/integration and task branches) and build
+# gateChecks: the flake checks plus asus's system and home. The flake check
+# `tangled-gate` and luvus-deliver's gate-guarantees mitigation hold it to
+# that. main itself only ever receives a commit this already passed on
+# luvus/integration, so a push of main does not run it again.
+when:
+  - event: [push, manual]
+    branch: ["luvus/*"]
+  - event: [pull_request]
+    branch: ["main"]
+engine: microvm
+image: nixos
+dependencies:
+  - nix-fast-build
+steps:
+  # The guest has 10 GiB. A Den host evaluation peaks near 6 GiB, so one
+  # evaluator that restarts past 6 GiB leaves room for the builds.
+  # --skip-cached passes an output homelab's cache already holds without
+  # downloading it; what this run builds is imported into homelab's store
+  # as it finishes, so a retry resumes where this one stopped.
+  - name: gateChecks
+    command: nix-fast-build --skip-cached --no-nom --no-link --eval-workers 1 --eval-max-memory-size 6144 --flake ".#gateChecks.x86_64-linux"

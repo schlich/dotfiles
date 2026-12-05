@@ -31,15 +31,4 @@
         ];
       };
   };
-
-  den.aspects.jj-ci-webhook = {
-    meta = config.myConfig.aspectPolicy.workstation;
-    nixos = {
-      imports = [ ../../../modules/nixos/fleet/jj-ci-webhook.nix ];
-      services.jj-ci-webhook = {
-        enable = true;
-        funnel.enable = true;
-      };
-    };
-  };
 }

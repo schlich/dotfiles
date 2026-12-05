@@ -6,7 +6,9 @@
     iets.url = "github:numtide/iets";
     # grpc:// stores: homelab's daemon and every remote host's client plugin.
     nix-grpc-store.url = "github:Mic92/nix-grpc-store";
-    nixbot.url = "github:Mic92/nixbot";
+    # Tangled's knot (the forge that holds this repository) and spindle (its
+    # CI), both run on homelab (docs/delivery/tangled.md).
+    tangled.url = "git+https://tangled.org/@tangled.org/core";
     # Local binary-cache routing proxy (EMA latency + SQLite route cache).
     ncro.url = "github:manic-systems/ncro";
     gen-inspect.url = "github:sini/gen-inspect";

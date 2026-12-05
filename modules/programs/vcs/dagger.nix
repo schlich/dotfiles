@@ -8,8 +8,8 @@ let
   dagger = import ./dagger-package.nix { inherit lib pkgs; };
 in
 {
-  # `dagger check` builds the flake checks in containers, the same checks that
-  # Dagger Cloud runs after each push (docs/delivery/dagger.md).
+  # `dagger check` builds the flake checks in containers, on this machine or
+  # on Dagger's Cloud Engines (docs/delivery/dagger.md).
   home.packages = [ dagger ];
 
   dotfiles.nixpkgsWatch.dagger = {

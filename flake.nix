@@ -20,7 +20,7 @@
     system.inputs.den.inputs.nix-effects.inputs.nixpkgs.follows = "system/nixpkgs";
     builds.inputs.iets.inputs.nixpkgs.follows = "system/nixpkgs";
     builds.inputs.nix-grpc-store.inputs.nixpkgs.follows = "system/nixpkgs";
-    builds.inputs.nixbot.inputs.nixpkgs.follows = "system/nixpkgs";
+    builds.inputs.tangled.inputs.nixpkgs.follows = "system/nixpkgs";
     desktop.inputs.niri.inputs.nixpkgs.follows = "system/nixpkgs";
     desktop.inputs.noc-minimizer.inputs.nixpkgs.follows = "system/nixpkgs";
     desktop.inputs.dicta.inputs.nixpkgs.follows = "system/nixpkgs";
@@ -35,10 +35,11 @@
     terminal.inputs.vcs.inputs.ci.inputs.nixpkgs.follows = "system/nixpkgs";
     terminal.inputs.vcs.inputs.ci.inputs.osc7501-nu.follows = "terminal/shell/osc7501-nu";
     terminal.inputs.vcs.inputs.jj-graph.inputs.nixpkgs.follows = "system/nixpkgs";
-    # Only its non-flake default.nix uses flake-compat. Nix 2.34 cannot
-    # refetch the lix tarball it locks (the locked URL keeps a ?rev= that
-    # the fetch drops), which fails nixbot's prefetch once the source
+    # Only tangled's non-flake default.nix uses flake-compat. Nix 2.34
+    # cannot refetch the lix tarball it locks (the locked URL keeps a ?rev=
+    # that the fetch drops), which fails a fresh evaluation once the source
     # leaves homelab's store.
+    builds.inputs.tangled.inputs.flake-compat.follows = "";
     agents.inputs.fieldnotes.inputs.nixpkgs.follows = "system/nixpkgs";
     agents.inputs.clients.inputs.llm-agents.inputs.nixpkgs.follows = "system/nixpkgs";
     agents.inputs.clients.inputs.continuum-ide.inputs.nixpkgs.follows = "system/nixpkgs";
@@ -211,8 +212,9 @@
         removeAttrs denFlake.nixosConfigurations (builtins.attrNames remoteCheckHosts)
       );
       # Hosts whose inventory policy marks them disposable still have to
-      # evaluate, but GitHub Actions checks them after each push without
-      # blocking: the luvus gate and nixbot build only `gateChecks`.
+      # evaluate, but the spindle's remote-checks workflow checks them after
+      # each push without blocking: the luvus gate and the spindle's gate
+      # workflow build only `gateChecks`.
       remoteCheckHosts = lib.filterAttrs (
         _: host: host.policy.criticality == "disposable"
       ) denEval.config.den.hosts.${system};
@@ -248,44 +250,6 @@
       # home-manager evaluates the full one.
       denAsusPrimary = denAsusHome.extendModules {
         modules = [ { dotfiles.alternates = false; } ];
-      };
-      # homelab with nixbot running, before nixbot-register names the GitHub
-      # App and encrypts its secrets; the IDs and secrets are placeholders
-      # until it does.
-      nixbotHomelabEvaluationCheck = pkgs.writeText "nixbot-homelab-evaluation" (
-        builtins.unsafeDiscardStringContext "${
-          (denFlake.nixosConfigurations.homelab.extendModules {
-            modules = [
-              {
-                services.nixbot = {
-                  enable = lib.mkForce true;
-                  github = {
-                    appId = lib.mkDefault 0;
-                    oauthId = lib.mkDefault "placeholder";
-                  };
-                };
-                age.secrets =
-                  lib.genAttrs
-                    [
-                      "nixbot-github-app"
-                      "nixbot-github-webhook-secret"
-                      "nixbot-github-oauth-secret"
-                    ]
-                    (name: {
-                      file = lib.mkForce (builtins.toFile "${name}.age" "");
-                    });
-              }
-            ];
-          }).config.system.build.toplevel.drvPath
-        }\n"
-      );
-      # What nixbot-register registers and writes, from homelab's
-      # modules/nixos/builds/nixbot.nix: the GitHub App manifest, the topic nixbot
-      # imports, and where the App's IDs and secrets go.
-      nixbotRegistration = denFlake.nixosConfigurations.homelab.config.dotfiles.nixbot.registration;
-      nixbotRegister = import ./tools/nixbot-register {
-        inherit pkgs;
-        registration = nixbotRegistration;
       };
       # homelab with the marimohub aspect, before the host includes it. The
       # login domain is a placeholder until the hub is enabled there.
@@ -449,7 +413,6 @@
         inherit (jjGraph) jj-shape;
         xr-workbench = xrWorkbench;
         quota-advisor = quotaAdvisor;
-        nixbot-register = nixbotRegister;
         inherit marimohub;
         workbench = workbench.cli;
         # A Rust build this flake owns, with a `timings` output holding
@@ -536,10 +499,6 @@
         quota-advisor = {
           type = "app";
           program = "${quotaAdvisor}/bin/quota-advisor";
-        };
-        nixbot-register = {
-          type = "app";
-          program = "${nixbotRegister}/bin/nixbot-register";
         };
         workbench = {
           type = "app";
@@ -671,18 +630,20 @@
           touch "$out"
         '';
         home-manager = homeCheck;
-        # nixbot's App manifest asks GitHub for exactly the permissions and
-        # events docs/delivery/nixbot.md says nixbot needs, and nixbot-register builds.
-        nixbot-app-manifest =
-          pkgs.runCommand "nixbot-app-manifest-check"
+        # The spindle's gate workflow still does what luvus-deliver relies on
+        # when it admits a commit to main: it runs on every push of main and
+        # luvus/*, and builds gateChecks. luvus-deliver's gate-guarantees
+        # mitigation checks the same before delivering a change to it.
+        tangled-gate =
+          pkgs.runCommand "tangled-gate-check"
             {
               nativeBuildInputs = [ pkgs.nushell ];
             }
             ''
               export HOME="$TMPDIR/home"
               mkdir -p "$HOME"
-              ${pkgs.nushell}/bin/nu --no-config-file ${./tests/nixbot-manifest.nu} ${./docs/delivery/nixbot.md} ${nixbotRegistration}
-              test -x ${nixbotRegister}/bin/nixbot-register
+              LUVUS_DELIVER_GATE=${(import ./hosts/homelab/tangled.nix).gateWorkflow} \
+                ${pkgs.nushell}/bin/nu --no-config-file ${./tools/luvus-deliver.nu} gate-guarantees ${./.tangled/workflows}
               touch "$out"
             '';
         niri-config =
@@ -1088,20 +1049,20 @@
       // denHostEvaluationChecks
       // denConfigTestChecks;
 
-      # What the luvus gate and nixbot build (nixbot.toml's `attribute`): the
-      # checks, plus the system and home asus switches to right after each
-      # delivery. Building them before a landing turns a closure that fails to
-      # build into a failed gate instead of a failed switch, and leaves them in
-      # homelab's cache and asus's store, so the switch only activates. checks
-      # alone stays light enough for GitHub's runners.
+      # What the luvus gate and the spindle's gate workflow build
+      # (.tangled/workflows/gate.yml): the checks, plus the system and home
+      # asus switches to right after each delivery. Building them before a
+      # landing turns a closure that fails to build into a failed gate
+      # instead of a failed switch, and leaves them in homelab's cache and
+      # asus's store, so the switch only activates.
       gateChecks.${system} = inputs.self.checks.${system} // {
         desktop-system = denAsus.config.system.build.toplevel;
         desktop-home = denAsusHome.activationPackage;
       };
 
-      # Checks that report without gating a landing: GitHub Actions' nix-ci
-      # workflow builds them after each push, and the luvus gate and nixbot
-      # leave them out.
+      # Checks that report without gating a landing: the spindle's
+      # remote-checks workflow builds them after each push of main, and the
+      # luvus gate and the gate workflow leave them out.
       # They cover disposable hosts, Clan's machines against the systems they
       # deploy, homelab with modules it has not adopted yet, the staged
       # switch's revert in a VM, and Bombadil's exploration of Fieldwork.
@@ -1117,9 +1078,8 @@
           deploy-revert = import ./tests/deploy-revert.nix { inherit pkgs; };
           marimohub-homelab-evaluation = marimohubHomelabEvaluationCheck;
           discord-digest-homelab-evaluation = discordDigestHomelabEvaluationCheck;
-          nixbot-homelab-evaluation = nixbotHomelabEvaluationCheck;
-          # GitHub builds these closures after each push too. asus's system
-          # and full home also gate a landing, through gateChecks.
+          # asus's system and full home also gate a landing, through
+          # gateChecks.
           desktop-primary = denAsusPrimary.activationPackage;
           desktop-system = denAsus.config.system.build.toplevel;
           headless-system = denFlake.nixosConfigurations.asus-headless.config.system.build.toplevel;
