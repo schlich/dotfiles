@@ -776,8 +776,10 @@ def advance-local-main [root: string, sha: string] {
 # honeycomb cannot leave one worktree out, so a delivery started inside a
 # worktree that main now holds prunes nothing and says what to run once its
 # caller has left.
-def prune-delivered [root: string, caller: any, sha: string] {
-  if $caller != null and (^git -C $caller merge-base --is-ancestor HEAD $sha | complete).exit_code == 0 {
+def prune-delivered [root: string, caller: any, sha: string, branch: string] {
+  # The worktree with the delivered branch checked out is not pruned.
+  let delivering = $caller != null and ((^git -C $caller symbolic-ref --quiet --short HEAD | complete | get stdout | str trim) == $branch)
+  if $caller != null and not $delivering and (^git -C $caller merge-base --is-ancestor HEAD $sha | complete).exit_code == 0 {
     print $"Left pruning for later: this delivery started in ($caller), which main now holds, and pruning would delete it. Once nothing runs there: `luvus worktree remove ($caller)`, then `honeycomb prune --yes`."
     return
   }
@@ -856,7 +858,10 @@ def "main hosts" [
   if $json { $steps | to json } else { steps-summary $steps $rev }
 }
 
-def main [
+# --env, so the cd to the main checkout outlasts main: Nushell restores a
+# script's starting directory when main returns, which fails the script if
+# pruning deleted it.
+def --env main [
   --repo: path = "."                     # Any checkout of the repository
   --branch: string = "luvus/integration" # The branch luvus merges finished tasks into
   --check: list<string> = [nixbot/nix-eval nixbot/nix-build] # The required check runs on GitHub
@@ -927,7 +932,7 @@ def main [
     if ($problems | is-not-empty) {
       record-verdict $verdict canary-failed
       notify-landed $verdict
-      prune-delivered $root $caller $sha
+      prune-delivered $root $caller $sha $branch
       error make { msg: $"main is at ($short), but the canary did not deploy it: ($problems | str join '; '). Switch no other host to it; fix forward with a new delivery." }
     }
     record-verdict $verdict delivered
@@ -937,5 +942,5 @@ def main [
     notify-landed $verdict
   }
   report-hosts $root $sha ($verdict | select deployed canaries destinations)
-  prune-delivered $root $caller $sha
+  prune-delivered $root $caller $sha $branch
 }
