@@ -806,6 +806,26 @@
         "type": "github"
       }
     },
+    "helix-steel": {
+      "inputs": {
+        "nixpkgs": "nixpkgs_3",
+        "rust-overlay": "rust-overlay"
+      },
+      "locked": {
+        "lastModified": 1796318334,
+        "narHash": "sha256-Jz6ZjvRdWVAKNXx7UI7tnXUGNpnupezXeZkz9Q+Q51c=",
+        "owner": "mattwparas",
+        "repo": "helix",
+        "rev": "6be323a8a3f018a13a7809bd922bb21bc0dcb297",
+        "type": "github"
+      },
+      "original": {
+        "owner": "mattwparas",
+        "ref": "steel-event-system",
+        "repo": "helix",
+        "type": "github"
+      }
+    },
     "home-manager": {
       "inputs": {
         "nixpkgs": [
@@ -1373,6 +1393,22 @@
         "url": "https://flakehub.com/f/NixOS/nixpkgs/0.1"
       }
     },
+    "nixpkgs_3": {
+      "locked": {
+        "lastModified": 1775036866,
+        "narHash": "sha256-ZojAnPuCdy657PbTq5V0Y+AHKhZAIwSIT2cb8UgAz/U=",
+        "owner": "nixos",
+        "repo": "nixpkgs",
+        "rev": "6201e203d09599479a3b3450ed24fa81537ebc4e",
+        "type": "github"
+      },
+      "original": {
+        "owner": "nixos",
+        "ref": "nixos-unstable",
+        "repo": "nixpkgs",
+        "type": "github"
+      }
+    },
     "noc-minimizer": {
       "inputs": {
         "nixpkgs": [
@@ -1561,6 +1597,28 @@
         "url": "https://pkgs.superlogical.com/rex/nix/snapshot.tar.gz"
       }
     },
+    "rex-hx": {
+      "inputs": {
+        "helix-steel": "helix-steel",
+        "nixpkgs": [
+          "system",
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1796466494,
+        "narHash": "sha256-WT3HVd8gkBUhxYlCRa6da2QpR0CQdJ1H3dq9xk7v8Kk=",
+        "owner": "schlich",
+        "repo": "rex-hx",
+        "rev": "83892b707190f4eb008ee30751fbf43f78a01cfc",
+        "type": "github"
+      },
+      "original": {
+        "owner": "schlich",
+        "repo": "rex-hx",
+        "type": "github"
+      }
+    },
     "root": {
       "inputs": {
         "agents": "agents",
@@ -1571,6 +1629,29 @@
       }
     },
     "rust-overlay": {
+      "inputs": {
+        "nixpkgs": [
+          "terminal",
+          "rex-hx",
+          "helix-steel",
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1775358767,
+        "narHash": "sha256-f2eC+WIfhjevCPQILuV08i/kmKZzYZpUvkom/33VxCA=",
+        "owner": "oxalica",
+        "repo": "rust-overlay",
+        "rev": "20fd44bc663daa53a2575e01293e24e681d62244",
+        "type": "github"
+      },
+      "original": {
+        "owner": "oxalica",
+        "repo": "rust-overlay",
+        "type": "github"
+      }
+    },
+    "rust-overlay_2": {
       "inputs": {
         "nixpkgs": [
           "terminal",
@@ -1758,6 +1839,7 @@
     "terminal": {
       "inputs": {
         "luvus": "luvus",
+        "rex-hx": "rex-hx",
         "shell": "shell",
         "taskers": "taskers",
         "vcs": "vcs",
@@ -1961,7 +2043,7 @@
           "system",
           "nixpkgs"
         ],
-        "rust-overlay": "rust-overlay"
+        "rust-overlay": "rust-overlay_2"
       },
       "locked": {
         "lastModified": 1795203463,

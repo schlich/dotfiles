@@ -1,5 +1,6 @@
 {
   config,
+  inputs,
   lib,
   pkgs,
   ...
@@ -36,7 +37,7 @@ let
   # ~/.config/helix, so `languages` below stays a Home Manager link. A running
   # Helix keeps the store file it started with; restart it after a switch.
   hx = wrapWithConfig {
-    package = pkgs.helix;
+    package = inputs.rex-hx.packages.${pkgs.stdenv.hostPlatform.system}.helix-steel;
     flags = [
       "-c"
       ((pkgs.formats.toml { }).generate "helix-config.toml" settings)
@@ -105,6 +106,8 @@ let
   };
 in
 {
+  imports = [ inputs.rex-hx.homeManagerModules.default ];
+
   programs.helix = {
     enable = config.dotfiles.alternates || config.dotfiles.primary.editor == "helix";
     package = hx;
@@ -196,6 +199,19 @@ in
     nw = [ "Space+W+Y" ];
     ne = [ "Space+W+U" ];
   };
+
+  programs.rex-hx = {
+    enable = config.programs.helix.enable;
+    # Rex's init.lua lives in the Nix store via REX_CONFIG
+    # (modules/tooling/terminals/rex.nix) and already loads nurx.lua; compose
+    # generated.rexInitSnippet there instead of linking files in ~/.config/rex.
+    rex = {
+      enable = false;
+      manageInitLua = false;
+    };
+  };
+
+  dotfiles.nixpkgsWatchExempt.rex-hx = "the user's own Helix (Steel) plugin and Steel-enabled Helix package for Rex integration";
 
   dotfiles.retiredHomeFiles = [ ".config/helix/config.toml" ];
   dotfiles.tooling.editors.helix.command = lib.getExe hx;

@@ -80,14 +80,17 @@ let
 
   # The server's init.lua, kept in the store and named by REX_CONFIG rather
   # than linked into ~/.config/rex. It loads nurx's `nurx_pick` action (which
-  # stays idle until a Rex app connects to answer rex.ui prompts) plus any
-  # extra Lua modules contributed by sibling modules (such as rex-notebooks'
-  # `marimo_host_record` action).
+  # stays idle until a Rex app connects to answer rex.ui prompts), any extra
+  # Lua modules contributed by sibling modules (such as rex-notebooks'
+  # `marimo_host_record` action), and rex-hx's Lua snippet when Helix's plugin
+  # is enabled.
+  rexHx = lib.attrByPath [ "programs" "rex-hx" ] { enable = false; } config;
   initLua = pkgs.writeText "rex-init.lua" (
     lib.concatMapStringsSep "\n" (file: ''dofile("${file}")'') (
       [ "${inputs.nu-rex-integration}/nurx.lua" ] ++ cfg.initLuaFiles
     )
     + "\n"
+    + lib.optionalString rexHx.enable (rexHx.generated.rexInitSnippet + "\n")
   );
 in
 {

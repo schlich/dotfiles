@@ -16,6 +16,11 @@
       url = "github:OneNoted/taskers/v0.7.0";
       flake = false;
     };
+    # Helix (Steel) plugin and companion Rex Lua module for Rex terminal
+    # workspace integration
+    rex-hx = {
+      url = "github:schlich/rex-hx";
+    };
   };
 
   # `sources` are this group's inputs, with those of the groups inside it,
