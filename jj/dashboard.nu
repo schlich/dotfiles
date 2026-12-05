@@ -17,5 +17,5 @@ def main [directory?: path] {
             return
         }
     }
-    ^terminal --class jj-dashboard --directory $repository jjui
+    ^terminal --class jj-dashboard --directory $repository jj-shape tui
 }

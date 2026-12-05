@@ -28,21 +28,28 @@ const CASES = {
       { key: Enter, mode: NORMAL }
     ]
   }
-  # jjui draws its mode at the start of the hint line. It calls its base mode
-  # `revisions`, and its help (`?`) and command prompt (`:`) show no mode, so
-  # this case fails until jjui follows the rule; it reports from remoteChecks
-  # without gating a landing.
-  jjui: {
+  jj-shape: {
     mode_row: 1
+    cols: 190
     steps: [
-      { mode: NORMAL, keys: [k j] }
-      { text: r, mode: rebase, keys: [enter esc] }
+      { mode: NORMAL, keys: [j k ⏎ / ctrl-d n e r s ctrl-b a c N u R ":" q] }
+      { text: r, mode: REBASE, keys: [j k ⏎ S r esc], absent: [q] }
+      { text: r, mode: NORMAL }
+      { text: s, mode: SQUASH, keys: [j k ⏎ s esc] }
       { key: Escape, mode: NORMAL }
-      { text: l, mode: details, keys: [esc] }
+      { text: ":", mode: COMMAND, keys: [⏎ ⌫ ctrl-u esc] }
       { key: Escape, mode: NORMAL }
-      { text: "?", shown: true }
+      { key: Enter, mode: DETAIL, keys: [j k ⏎ esc] }
+      { key: Enter, mode: NORMAL }
+      { text: "/", mode: FILTER, keys: [⏎ ⌫ ctrl-u esc] }
       { key: Escape, mode: NORMAL }
-      { text: ":", shown: true, keys: [esc enter] }
+      { text: c, mode: CHECK, keys: [j k N c esc] }
+      { text: c, mode: NORMAL }
+      { text: a, mode: CONFIRM, keys: [y n esc] }
+      { key: Escape, mode: NORMAL }
+      { text: (char --integer 4), mode: DESCRIBE, keys: [⏎ ⌫ ctrl-u ctrl-d esc] }
+      { text: (char --integer 4), mode: NORMAL }
+      { text: (char --integer 2), mode: BOOKMARK, keys: [⏎ ⌫ ctrl-u ctrl-b esc] }
       { key: Escape, mode: NORMAL }
     ]
   }
@@ -142,7 +149,7 @@ def --wrapped main [case: string, ...command: string] {
   $env.config.plugin_gc.plugins.ghostty = { enabled: false }
   let spec = ($CASES | get $case)
   # The plugin runs programs in its own directory, so start this one here.
-  let t = (ghostty spawn [env -C (pwd) ...$command] --cols 120 --rows 40)
+  let t = (ghostty spawn [env -C (pwd) ...$command] --cols ($spec.cols? | default 120) --rows 40)
 
   # The program has started once it shows a mode.
   let deadline = ((date now) + 60sec)
