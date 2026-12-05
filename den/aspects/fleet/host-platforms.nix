@@ -23,7 +23,9 @@
       ../../../modules/nixos/homelab/homelab-cache.nix
       ../../../modules/nixos/homelab/homelab-builder.nix
       ../../../modules/nixos/homelab/homelab-grpc-store.nix
-      ../../../modules/nixos/builds/tangled.nix
+      ../../../modules/nixos/builds/forge/tangled.nix
+      # The gate luvus-deliver waits for until the spindle's is live.
+      ../../../modules/nixos/builds/forge/nixbot.nix
     ];
   };
 

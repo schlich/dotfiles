@@ -7,7 +7,7 @@ generated:
   at: 2026-10-29T09:10:00Z
 sources:
 - id: module
-  resource: modules/nixos/builds/nixbot.nix
+  resource: modules/nixos/builds/forge/nixbot.nix
   title: nixbot's service settings on homelab, its branch rules among them
 - id: toml
   resource: nixbot.toml
