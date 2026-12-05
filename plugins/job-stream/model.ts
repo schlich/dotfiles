@@ -171,7 +171,9 @@ export interface JobFile {
 }
 
 function nuonString(text: string, field: string): string | undefined {
-  const match = new RegExp(`(?:^|[{,\\s])${field}:\\s*("(?:[^"\\\\]|\\\\.)*"|[^,}\\s]+)`).exec(text);
+  const match = new RegExp(
+    `(?:^|[{,\\s])${field}:\\s*("(?:[^"\\\\]|\\\\.)*"|[^,}\\s]+)`,
+  ).exec(text);
   if (match === null) return undefined;
   const raw = match[1]!;
   if (raw === "null") return undefined;
@@ -190,9 +192,15 @@ export function parseJobFile(text: string): JobFile {
   const startedMs = started === undefined ? NaN : Date.parse(started);
   const block = /block:\s*"(block:[^"]+)"/.exec(text)?.[1];
   return {
-    ...(nuonString(text, "topic") !== undefined && { topic: nuonString(text, "topic") }),
-    ...(nuonString(text, "task") !== undefined && { task: nuonString(text, "task") }),
-    ...(nuonString(text, "cwd") !== undefined && { cwd: nuonString(text, "cwd") }),
+    ...(nuonString(text, "topic") !== undefined && {
+      topic: nuonString(text, "topic"),
+    }),
+    ...(nuonString(text, "task") !== undefined && {
+      task: nuonString(text, "task"),
+    }),
+    ...(nuonString(text, "cwd") !== undefined && {
+      cwd: nuonString(text, "cwd"),
+    }),
     ...(!Number.isNaN(startedMs) && { startedMs }),
     ...(block !== undefined && { block }),
   };
@@ -215,9 +223,7 @@ export function jobTitle(job: JobFile, fallback: string): string {
   const since =
     job.startedMs === undefined
       ? []
-      : [
-          `since ${new Date(job.startedMs).toTimeString().slice(0, 5)}`,
-        ];
+      : [`since ${new Date(job.startedMs).toTimeString().slice(0, 5)}`];
   return [task, ...where, ...since].join(" · ");
 }
 
@@ -256,11 +262,6 @@ export function wakeKind(line: string): WakeKind | undefined {
 /** Whether a DONE line reports failure: a nonzero exit or a lost job. */
 export function failed(line: string): boolean {
   return line.startsWith("✗ DONE");
-}
-
-/** The job's name: watch-job's JOB line without its label. */
-export function title(line: string): string | undefined {
-  return line.startsWith("JOB: ") ? line.slice("JOB: ".length) : undefined;
 }
 
 export function basename(path: string): string {

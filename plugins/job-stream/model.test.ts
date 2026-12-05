@@ -88,14 +88,20 @@ describe("cross.stream frames", () => {
   });
 
   test("status reports read as watch-job's lines; only blocked wakes", () => {
-    expect(M.statusLine({ state: "working", id: "gate", msg: "Building" })).toEqual({
+    expect(
+      M.statusLine({ state: "working", id: "gate", msg: "Building" }),
+    ).toEqual({
       line: "▶ gate: Building",
     });
-    expect(M.statusLine({ state: "done", id: "gate" })).toEqual({ line: "✓ gate" });
+    expect(M.statusLine({ state: "done", id: "gate" })).toEqual({
+      line: "✓ gate",
+    });
     expect(M.statusLine({ state: "error", id: "gate", msg: "boom" })).toEqual({
       line: "✗ gate: boom",
     });
-    expect(M.statusLine({ state: "blocked", id: "land", msg: "approve" })).toEqual({
+    expect(
+      M.statusLine({ state: "blocked", id: "land", msg: "approve" }),
+    ).toEqual({
       line: "⏸ BLOCKED land: approve",
       wake: "blocked",
     });
@@ -106,7 +112,11 @@ describe("cross.stream frames", () => {
     const line = M.doneLine({ exit_code: 0 }, 0, 872_000);
     expect(line).toBe("✓ DONE exit 0 after 14min 32sec");
     expect(M.wakeKind(line)).toBe("done");
-    const failedLine = M.doneLine({ exit_code: 3, error: "boom" }, undefined, 0);
+    const failedLine = M.doneLine(
+      { exit_code: 3, error: "boom" },
+      undefined,
+      0,
+    );
     expect(failedLine).toBe("✗ DONE exit 3: boom");
     expect(M.failed(failedLine)).toBe(true);
     expect(M.failed(M.lostLine(1))).toBe(true);
@@ -120,10 +130,18 @@ describe("cross.stream frames", () => {
     expect(job.topic).toBe("job.973b");
     expect(job.cwd).toBe("/w/luvus-t130");
     expect(job.block).toBe("block:01a247dc-90db-7c9c-a187-a62f35202f8d");
-    expect(job.startedMs).toBe(Date.parse("2026-12-05T14:19:27.114606516-06:00"));
-    expect(M.jobTitle(job, "t130.log").startsWith('nix build "path:." · luvus-t130 · since ')).toBe(true);
+    expect(job.startedMs).toBe(
+      Date.parse("2026-12-05T14:19:27.114606516-06:00"),
+    );
+    expect(
+      M.jobTitle(job, "t130.log").startsWith(
+        'nix build "path:." · luvus-t130 · since ',
+      ),
+    ).toBe(true);
     expect(M.parseDoneFile("{exit_code: 0}")).toEqual({ exit_code: 0 });
-    expect(M.parseDoneFile('{exit_code: 1, error: "exited with code 1"}')).toEqual({
+    expect(
+      M.parseDoneFile('{exit_code: 1, error: "exited with code 1"}'),
+    ).toEqual({
       exit_code: 1,
       error: "exited with code 1",
     });
@@ -131,21 +149,18 @@ describe("cross.stream frames", () => {
 
   test("follows only the blocks a result created", () => {
     const id = "block:01a247e2-fa6b-77c3-b77b-f9afcf86eb48";
-    const created = JSON.stringify({ output: JSON.stringify({ window_id: "w", block_ids: [id] }) });
+    const created = JSON.stringify({
+      output: JSON.stringify({ window_id: "w", block_ids: [id] }),
+    });
     expect(M.blockCandidates(created)).toEqual([id]);
-    expect(M.blockCandidates(JSON.stringify({ blocks: [{ block_id: id }] }))).toEqual([]);
+    expect(
+      M.blockCandidates(JSON.stringify({ blocks: [{ block_id: id }] })),
+    ).toEqual([]);
     expect(M.blockLine({ exit_code: 3, error: "exit status 3" })).toBe(
       "✗ DONE exit 3: exit status 3",
     );
     expect(M.blockLine({ exit_code: 0 })).toBe("✓ DONE exit 0");
   });
-});
-
-test("the JOB line names the job", () => {
-  expect(M.title("JOB: nix build · dotfiles · since 17:10")).toBe(
-    "nix build · dotfiles · since 17:10",
-  );
-  expect(M.title("▶ build")).toBeUndefined();
 });
 
 test("keep holds the last lines only", () => {

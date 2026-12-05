@@ -75,14 +75,17 @@ execution path.
 
 ## Background job events
 
-The Nushell MCP server's `job-log` and the `ci` MCP server announce each
-background job on the same store: `job.<id>.start` carries the log path,
-working directory, and owner pid, and `job.<id>.done` carries the outcome.
-The job's `LOG.job.nuon` or `meta.json` names its topic. `watch-job` follows
-that topic, so a Monitor wakes the moment the job ends; the job's files stay
-the record when the store is down.
+The Nushell MCP server's `job-log` announces each background job on
+cross.stream: `job.<id>.start` carries the log path, working directory, and
+owner pid, `job.<id>.status` each OSC 7501 report the job makes, and
+`job.<id>.done` the outcome. The job's `LOG.job.nuon` names its topic.
+OpenCode's job-stream plugin reads these frames, and the `rex.block.exited`
+frames rex-xs appends when a Rex terminal's command ends, with one
+`xs cat --follow`. `watch-job` follows the same topic for Claude Code's
+Monitor, so it wakes the moment the job ends; the job's files stay the
+record when the store is down.
 
-Progress travels as records too. Both servers point `PST_FILE` at
+Progress travels as records too. `job-log` points `PST_FILE` at
 `LOG.status.jsonl`, where the `pst` module appends each OSC 7501 report the
 job makes, and `watch-job` prints each as a `STATUS: {...}` NUON record.
 `ci` reports its phases, its landing, releases, the GitHub mirror, and its

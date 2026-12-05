@@ -11,12 +11,11 @@
 // job-runner appends `job.<uuid>.start`, `.status` (each OSC 7501 report as
 // it is written) and `.done`, and rex-xs appends `rex.block.exited` when a
 // Rex terminal's command ends. A job registered after some of its frames
-// passed reads what it missed from its files once. Jobs of the ci MCP server,
-// which writes no frames, are still followed with watch-job.
+// passed reads what it missed from its files once.
 //
 // The jobs being followed, and the last frame read, are kept in the plugin's
 // storage, so a server restart follows them again from where it stopped.
-import { spawn, type ChildProcess } from "node:child_process";
+import { spawn, type ChildProcess } from "node:child_process"; // the xs reader
 import { existsSync, readFileSync } from "node:fs";
 import { createInterface } from "node:readline";
 import { Plugin } from "@opencode/plugin";
@@ -30,7 +29,7 @@ const RESPAWN_MS = 5_000;
 /** How long a named log may go without its LOG.job.nuon before it is dropped. */
 const PENDING_MS = 60_000;
 
-type Kind = "job" | "block" | "ci";
+type Kind = "job" | "block";
 
 interface Follow {
   readonly sessionID: string;
@@ -48,8 +47,6 @@ interface Follow {
   /** The Rex block a job runs in, or the block followed. */
   block?: string;
   startedMs?: number;
-  /** watch-job, for a ci job. */
-  child?: ChildProcess;
   readonly owner: symbol;
 }
 
@@ -89,14 +86,6 @@ function read(path: string): string | undefined {
   } catch {
     return undefined;
   }
-}
-
-/** A ci MCP job's `log` beside its meta.json, which writes no frames. */
-function isCiLog(log: string): boolean {
-  return (
-    log.endsWith("/log") &&
-    existsSync(`${log.slice(0, -"log".length)}meta.json`)
-  );
 }
 
 function view(follow: Follow): M.JobView {
@@ -143,7 +132,11 @@ export default Plugin.define({
         follow.lastAlarm = now;
       }
       const { text, description } = M.notice(
-        { log: follow.kind === "block" ? `Rex ${follow.key}` : follow.key, title: follow.title, lines: follow.lines },
+        {
+          log: follow.kind === "block" ? `Rex ${follow.key}` : follow.key,
+          title: follow.title,
+          lines: follow.lines,
+        },
         line,
         kind,
       );
@@ -168,7 +161,6 @@ export default Plugin.define({
       follow.done = true;
       follow.failed = M.failed(line);
       follow.finishedAt = Date.now();
-      follow.child = undefined;
       if (follow.topic !== undefined) shared.byTopic.delete(follow.topic);
       if (follow.block !== undefined) shared.byBlock.delete(follow.block);
       void ctx.storage.remove(key(follow.key)).catch(() => undefined);
@@ -220,22 +212,29 @@ export default Plugin.define({
 
     /** What a job registered late missed: its reports so far, and its end. */
     function catchUp(follow: Follow) {
-      for (const line of (read(`${follow.key}.status.jsonl`) ?? "").split("\n")) {
+      for (const line of (read(`${follow.key}.status.jsonl`) ?? "").split(
+        "\n",
+      )) {
         if (line.trim() === "") continue;
         try {
           const shown = M.statusLine(JSON.parse(line) as M.Status);
-          if (shown !== undefined) follow.lines = M.keep(follow.lines, shown.line);
+          if (shown !== undefined)
+            follow.lines = M.keep(follow.lines, shown.line);
         } catch {
           // a partial line is the runner still writing it
         }
       }
       const done = read(`${follow.key}.done.nuon`);
       if (done !== undefined)
-        finish(follow, M.doneLine(M.parseDoneFile(done), follow.startedMs, Date.now()));
+        finish(
+          follow,
+          M.doneLine(M.parseDoneFile(done), follow.startedMs, Date.now()),
+        );
     }
 
     function forget(follow: Follow) {
-      if (shared.follows.get(follow.key) === follow) shared.follows.delete(follow.key);
+      if (shared.follows.get(follow.key) === follow)
+        shared.follows.delete(follow.key);
       void ctx.storage.remove(key(follow.key)).catch(() => undefined);
       changed(follow.sessionID);
     }
@@ -251,7 +250,8 @@ export default Plugin.define({
         // job-log names the log before its runner writes LOG.job.nuon; a log
         // that never gets one belongs to no job.
         setTimeout(() => {
-          if (follow.topic === undefined && !follow.done && !bind(follow)) forget(follow);
+          if (follow.topic === undefined && !follow.done && !bind(follow))
+            forget(follow);
         }, PENDING_MS);
       changed(sessionID);
     }
@@ -269,35 +269,6 @@ export default Plugin.define({
       changed(sessionID);
     }
 
-    function followCi(sessionID: string, log: string) {
-      const existing = shared.follows.get(log);
-      if (existing !== undefined && !existing.done) return;
-      const follow = blank(sessionID, log, "ci");
-      shared.follows.set(log, follow);
-      remember(follow);
-      const child = spawn(tools.watchJob, [log], { stdio: ["ignore", "pipe", "pipe"] });
-      follow.child = child;
-      child.on("error", (error) =>
-        finish(follow, `✗ DONE lost: watch-job failed to start: ${error.message}`),
-      );
-      createInterface({ input: child.stdout! }).on("line", (line) => {
-        const name = M.title(line);
-        if (name !== undefined) {
-          follow.title = name;
-          changed(sessionID);
-          return;
-        }
-        const kind = M.wakeKind(line);
-        if (kind === "done") finish(follow, line);
-        else say(follow, line, kind);
-      });
-      child.on("exit", (code) => {
-        if (follow.done || follow.child !== child) return;
-        finish(follow, `✗ DONE lost: watch-job stopped (exit ${code ?? "signal"}) before the job ended`);
-      });
-      changed(sessionID);
-    }
-
     function onFrame(frame: M.Frame) {
       const job = M.jobTopic(frame.topic);
       if (job !== undefined) {
@@ -305,8 +276,13 @@ export default Plugin.define({
         if (follow === undefined && job.event === "start") {
           // The start can arrive before LOG.job.nuon was read.
           const log = frame.meta["log"];
-          const pending = typeof log === "string" ? shared.follows.get(log) : undefined;
-          if (pending !== undefined && pending.kind === "job" && !pending.done) {
+          const pending =
+            typeof log === "string" ? shared.follows.get(log) : undefined;
+          if (
+            pending !== undefined &&
+            pending.kind === "job" &&
+            !pending.done
+          ) {
             bind(pending);
             follow = pending;
           }
@@ -354,7 +330,9 @@ export default Plugin.define({
         M.TOPICS,
         ...(typeof saved === "string" ? ["--after", saved] : ["--new"]),
       ];
-      const reader = spawn(tools.xs, args, { stdio: ["ignore", "pipe", "pipe"] });
+      const reader = spawn(tools.xs, args, {
+        stdio: ["ignore", "pipe", "pipe"],
+      });
       shared.reader = reader;
       let last: string | undefined;
       createInterface({ input: reader.stdout! }).on("line", (line) => {
@@ -382,14 +360,13 @@ export default Plugin.define({
       const text = M.resultText(event.result);
       if (text.includes("log")) {
         for (const log of M.logCandidates(text)) {
-          if (existsSync(`${log}.job.nuon`) || existsSync(log)) {
-            if (isCiLog(log)) followCi(event.sessionID, log);
-            else if (!log.endsWith("/log")) followJob(event.sessionID, log);
-          }
+          if (existsSync(`${log}.job.nuon`) || existsSync(log))
+            followJob(event.sessionID, log);
         }
       }
       if (text.includes("block:")) {
-        for (const block of M.blockCandidates(text)) followBlock(event.sessionID, block);
+        for (const block of M.blockCandidates(text))
+          followBlock(event.sessionID, block);
       }
     });
 
@@ -401,13 +378,15 @@ export default Plugin.define({
         ...(after !== undefined && { after }),
       });
       for (const { value } of page.entries) {
-        const saved = value as Partial<Saved> & { log?: string } | undefined;
+        const saved = value as (Partial<Saved> & { log?: string }) | undefined;
         if (typeof saved?.sessionID !== "string") continue;
         const name = saved.key ?? saved.log;
         if (typeof name !== "string") continue;
         if (saved.kind === "block") followBlock(saved.sessionID, name);
-        else if (saved.kind === "ci" || isCiLog(name)) followCi(saved.sessionID, name);
-        else followJob(saved.sessionID, name);
+        else if (existsSync(`${name}.job.nuon`))
+          followJob(saved.sessionID, name);
+        // anything else belonged to an earlier kind of job: let it go
+        else void ctx.storage.remove(key(name)).catch(() => undefined);
       }
       after = page.next;
     } while (after !== undefined);
@@ -419,9 +398,6 @@ export default Plugin.define({
       for (const [name, follow] of shared.follows) {
         if (follow.owner !== owner) continue;
         // Keep its storage entry: the next load follows it again.
-        const child = follow.child;
-        follow.child = undefined;
-        child?.kill();
         shared.follows.delete(name);
         if (follow.topic !== undefined) shared.byTopic.delete(follow.topic);
         if (follow.block !== undefined) shared.byBlock.delete(follow.block);

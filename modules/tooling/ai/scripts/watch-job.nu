@@ -47,8 +47,8 @@
 #   ⋯ STILL closures 12min 5sec, quiet 5min: building desktop-primary
 #
 # Exit with a DONE line when the job finishes, giving its exit code and how
-# long it ran: a `job-log` job saves `LOG.done.nuon`, and a ci MCP job (LOG is
-# its `log`) writes `exit` beside it. If the process that owns the job dies
+# long it ran, from the `LOG.done.nuon` a `job-log` job saves. If the process
+# that owns the job dies
 # first, print a `lost` DONE rather than wait out the Monitor's timeout:
 #
 #   ✓ DONE exit 0 after 14min 32sec
@@ -72,24 +72,10 @@
 
 # The job's owner, whose death without a result means the job was lost, its
 # cross.stream topic, and what the JOB line says about it: what `job-log`
-# recorded, or a ci MCP job's meta.
+# recorded in `LOG.job.nuon`.
 def job-record [log: path]: nothing -> record {
   let record = $"($log).job.nuon"
-  let meta = ($log | path dirname | path join meta.json)
-  let job = if ($record | path exists) {
-    open $record
-  } else if ($log | path basename) == log and ($meta | path exists) {
-    let meta = (open $meta)
-    {
-      pid: $meta.pid
-      topic: $meta.topic?
-      task: ($meta.args? | default [] | prepend ci | str join ' ')
-      cwd: $meta.workspace?
-      started: $meta.started?
-    }
-  } else {
-    {}
-  }
+  let job = if ($record | path exists) { open $record } else { {} }
   {
     pid: $job.pid?
     topic: $job.topic?
@@ -138,14 +124,7 @@ def job-line [job: record]: nothing -> string {
 
 def result [log: path] {
   let done = $"($log).done.nuon"
-  let exit = ($log | path dirname | path join exit)
-  if ($done | path exists) {
-    open $done
-  } else if ($log | path basename) == log and ($exit | path exists) {
-    { exit_code: (open --raw $exit | str trim | into int) }
-  } else {
-    null
-  }
+  if ($done | path exists) { open $done } else { null }
 }
 
 # The complete lines `file` gained past byte `offset`, and the offset after

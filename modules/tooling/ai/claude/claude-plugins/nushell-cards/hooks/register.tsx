@@ -164,31 +164,16 @@ async function readText($: Dollar, path: string): Promise<string | undefined> {
   return tail?.stdout;
 }
 
-// The pid of the Nushell that runs the job: `job-log`'s `LOG.job.nuon`, or a
-// ci MCP job's `meta.json` beside its `log`.
+// The pid of the Nushell that runs the job, from `job-log`'s `LOG.job.nuon`.
 async function ownerPid($: Dollar, log: string): Promise<number | undefined> {
   const record = await readText($, `${log}.job.nuon`);
   const fromRecord = record?.match(/\bpid:\s*(\d+)/)?.[1];
-  if (fromRecord !== undefined) return Number(fromRecord);
-  if (!log.endsWith("/log")) return undefined;
-  const meta = await readText($, `${log.slice(0, -"log".length)}meta.json`);
-  try {
-    const pid = meta === undefined ? undefined : JSON.parse(meta).pid;
-    return typeof pid === "number" ? pid : undefined;
-  } catch {
-    return undefined;
-  }
+  return fromRecord === undefined ? undefined : Number(fromRecord);
 }
 
 async function readOutcome($: Dollar, log: string) {
   const done = await readText($, `${log}.done.nuon`);
-  if (done !== undefined) return parseOutcome(done);
-  if (!log.endsWith("/log")) return undefined;
-  const exit = await readText($, `${log.slice(0, -"log".length)}exit`);
-  const code = exit?.trim();
-  return code !== undefined && /^-?\d+$/.test(code)
-    ? { exitCode: Number(code) }
-    : undefined;
+  return done === undefined ? undefined : parseOutcome(done);
 }
 
 // Read one job's files and store what changed. Check the owner before the

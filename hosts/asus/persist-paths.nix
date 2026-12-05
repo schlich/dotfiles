@@ -232,7 +232,6 @@
       ".local/share/zellij"
       ".local/share/zoxide"
       ".local/state/boot-postmortem"
-      ".local/state/ci-mcp"
       ".local/state/claude-code"
       ".local/state/codex"
       ".local/state/codex-desktop"
