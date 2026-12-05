@@ -809,7 +809,7 @@
     "helix-steel": {
       "inputs": {
         "nixpkgs": "nixpkgs_3",
-        "rust-overlay": "rust-overlay"
+        "rust-overlay": "rust-overlay_2"
       },
       "locked": {
         "lastModified": 1796318334,
@@ -1156,6 +1156,25 @@
         "type": "github"
       }
     },
+    "multiplexer": {
+      "inputs": {
+        "nu-rex-integration": "nu-rex-integration",
+        "rex": "rex",
+        "rex-attach": "rex-attach",
+        "rex-hx": "rex-hx"
+      },
+      "locked": {
+        "path": "./multiplexer",
+        "type": "path"
+      },
+      "original": {
+        "path": "./multiplexer",
+        "type": "path"
+      },
+      "parent": [
+        "terminal"
+      ]
+    },
     "ncro": {
       "inputs": {
         "nixpkgs": "nixpkgs"
@@ -1484,11 +1503,11 @@
     "nu-rex-integration": {
       "flake": false,
       "locked": {
-        "lastModified": 1795488492,
-        "narHash": "sha256-+L04PetUysje10mYNycyELGBdpgEmRIT8FlllNdTcjI=",
+        "lastModified": 1796251763,
+        "narHash": "sha256-GK0aMl45rXkTDD2t2OclmqEWGxo9+78CbopxXrTpOV4=",
         "owner": "fdncred",
         "repo": "nu-rex-integration",
-        "rev": "c1f0874d9212e0f38b84eac365ff2b84c50d9099",
+        "rev": "37cf91b78b8c7bf29598104ddbbaa4e9cdd8bf00",
         "type": "github"
       },
       "original": {
@@ -1587,14 +1606,36 @@
         ]
       },
       "locked": {
-        "lastModified": 1795515167,
-        "narHash": "sha256-QJdcsAI9yJ/V1Xyk4REI7t4/1D3p/alvEuqST9tiQb0=",
+        "lastModified": 1796314905,
+        "narHash": "sha256-XsMHbwTwIsvGv53ffvOh1uXjt6u3FiDJWQxrCCQEXO0=",
         "type": "tarball",
-        "url": "https://pkgs.superlogical.com/rex/nix/snapshot/0.1.0-snapshot.2558.tar.gz"
+        "url": "https://pkgs.superlogical.com/rex/nix/stable/1.0.1.tar.gz"
       },
       "original": {
         "type": "tarball",
-        "url": "https://pkgs.superlogical.com/rex/nix/snapshot.tar.gz"
+        "url": "https://pkgs.superlogical.com/rex/nix/stable.tar.gz"
+      }
+    },
+    "rex-attach": {
+      "inputs": {
+        "nixpkgs": [
+          "system",
+          "nixpkgs"
+        ],
+        "rust-overlay": "rust-overlay"
+      },
+      "locked": {
+        "lastModified": 1795557255,
+        "narHash": "sha256-A3xixh3RafefJMuuSlNVnSYXy0OTCCwlLiak9v35kZc=",
+        "owner": "nivox",
+        "repo": "rex-attach",
+        "rev": "444ba54c89a666b4d308ff1ccdb2fdcc8997207f",
+        "type": "github"
+      },
+      "original": {
+        "owner": "nivox",
+        "repo": "rex-attach",
+        "type": "github"
       }
     },
     "rex-hx": {
@@ -1632,6 +1673,30 @@
       "inputs": {
         "nixpkgs": [
           "terminal",
+          "multiplexer",
+          "rex-attach",
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1794303164,
+        "narHash": "sha256-UZMtOt43/HRVssXPSuPv8t11Toq9+CjyWUfYQ3tqGVE=",
+        "owner": "oxalica",
+        "repo": "rust-overlay",
+        "rev": "89750a2ef1c6a44db9f4251b16c23deffdcfddff",
+        "type": "github"
+      },
+      "original": {
+        "owner": "oxalica",
+        "repo": "rust-overlay",
+        "type": "github"
+      }
+    },
+    "rust-overlay_2": {
+      "inputs": {
+        "nixpkgs": [
+          "terminal",
+          "multiplexer",
           "rex-hx",
           "helix-steel",
           "nixpkgs"
@@ -1651,7 +1716,7 @@
         "type": "github"
       }
     },
-    "rust-overlay_2": {
+    "rust-overlay_3": {
       "inputs": {
         "nixpkgs": [
           "terminal",
@@ -1677,10 +1742,8 @@
     "shell": {
       "inputs": {
         "nu-plugin-ghostty": "nu-plugin-ghostty",
-        "nu-rex-integration": "nu-rex-integration",
         "nushellWith": "nushellWith",
         "osc7501-nu": "osc7501-nu",
-        "rex": "rex",
         "xs": "xs"
       },
       "locked": {
@@ -1839,7 +1902,7 @@
     "terminal": {
       "inputs": {
         "luvus": "luvus",
-        "rex-hx": "rex-hx",
+        "multiplexer": "multiplexer",
         "shell": "shell",
         "taskers": "taskers",
         "vcs": "vcs",
@@ -2043,7 +2106,7 @@
           "system",
           "nixpkgs"
         ],
-        "rust-overlay": "rust-overlay_2"
+        "rust-overlay": "rust-overlay_3"
       },
       "locked": {
         "lastModified": 1795203463,

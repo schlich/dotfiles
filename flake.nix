@@ -26,10 +26,11 @@
     desktop.inputs.ai-usagebar.inputs.nixpkgs.follows = "system/nixpkgs";
     desktop.inputs.honeycomb.inputs.nixpkgs.follows = "system/nixpkgs";
     terminal.inputs.luvus.inputs.nixpkgs.follows = "system/nixpkgs";
-    terminal.inputs.rex-hx.inputs.nixpkgs.follows = "system/nixpkgs";
+    terminal.inputs.multiplexer.inputs.rex.inputs.nixpkgs.follows = "system/nixpkgs";
+    terminal.inputs.multiplexer.inputs.rex-attach.inputs.nixpkgs.follows = "system/nixpkgs";
+    terminal.inputs.multiplexer.inputs.rex-hx.inputs.nixpkgs.follows = "system/nixpkgs";
     terminal.inputs.shell.inputs.nushellWith.inputs.nixpkgs.follows = "system/nixpkgs";
     terminal.inputs.shell.inputs.xs.inputs.nixpkgs.follows = "system/nixpkgs";
-    terminal.inputs.shell.inputs.rex.inputs.nixpkgs.follows = "system/nixpkgs";
     terminal.inputs.vcs.inputs.ci.inputs.nixpkgs.follows = "system/nixpkgs";
     terminal.inputs.vcs.inputs.ci.inputs.osc7501-nu.follows = "terminal/shell/osc7501-nu";
     terminal.inputs.vcs.inputs.jj-graph.inputs.nixpkgs.follows = "system/nixpkgs";

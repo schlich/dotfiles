@@ -42,7 +42,7 @@
   den.aspects.user-desktop.homeManager.imports = [
     ../../../modules/tooling/terminals/kitty.nix
     ../../../modules/tooling/terminals/ghostty.nix
-    ../../../modules/tooling/terminals/rex.nix
+    ../../../modules/tooling/terminals/rex
     ../../../modules/tooling/terminals/taskers
     ../../../modules/tooling/terminals/webterm
     ../../../modules/tooling/editors/helix.nix
