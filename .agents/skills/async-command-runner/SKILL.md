@@ -1,6 +1,6 @@
 ---
 name: async-command-runner
-description: Detect builds, tests, benchmarks, installs, and other commands likely to outlive the current reasoning step, run them asynchronously with observable state, and resume, collect, or cancel them safely later. Do not use for short commands, interactive commands, or dependent steps whose output is needed immediately.
+description: Detect builds, tests, benchmarks, installs, and other commands likely to outlive the current reasoning step, run them asynchronously with observable state, and resume, collect, or cancel them safely later. On Antigravity ACP, always detach long commands via systemd-run --user or job-log --rex instead of letting run_command background them into a harness task-*. Do not use for short commands, interactive commands, or dependent steps whose output is needed immediately.
 metadata:
   short-description: Run long commands in the background and resume them safely
 ---
@@ -32,12 +32,41 @@ Classify the command and its dependencies before invoking it:
   resources, mutate shared state, or compete for scarce CPU/GPU/memory without
   checking compatibility and a concurrency limit.
 
-Prefer an existing native asynchronous/background execution facility. If the
-runtime exposes only a terminal command session, start it with a short initial
-wait, retain the returned session/job identifier, and continue with independent
-work. If neither is available, use a detached process only when its output,
-exit status, process group, and working directory can be recorded outside the
-conversation.
+Prefer an existing native asynchronous/background execution facility **except
+on Antigravity ACP** (see the guardrail below). If the runtime exposes only a
+terminal command session, start it with a short initial wait, retain the
+returned session/job identifier, and continue with independent work. If neither
+is available (or when the native tracker is unsafe across restarts), use a
+detached unit or multiplexer job whose output, exit status, process group, and
+working directory are recorded outside the conversation.
+
+### Antigravity ACP guardrail (`run_command` background tasks)
+
+In Antigravity ACP (`agy_acp_server`), letting `run_command` exceed
+`WaitMsBeforeAsync` persists an internal `task-<N>` record in the session. If
+the ACP process restarts or crashes while that task is active, `session/load`
+and `session/resume` reload it as permanently `RUNNING` and `manage_task(kill)`
+does not clear it; every subsequent turn in that conversation then hangs after
+replying instead of resolving `session/prompt`.
+
+- Never let long-running commands (`nix build`, `nix flake check`,
+  `nix-fast-build`, full test suites, builds, or installs) spill into
+  Antigravity's `run_command` background task tracker.
+- Launch them detached outside Antigravity so `run_command` returns `0`
+  immediately:
+  - Use `systemd-run --user --unit=<unique-name> --working-directory=<dir>
+    --property=StandardOutput=append:<log> --property=StandardError=inherit ...`
+    (or journald via `journalctl --user -u <unique-name>`) and inspect state
+    with `systemctl --user show <unique-name> -p ActiveState,Result,ExecMainStatus`.
+  - Or, when the Nushell `job-log` helper is available, launch with
+    `job-log --rex` so Rex owns the process and writes `LOG.done.nuon`.
+- Follow detached jobs with short synchronous status checks (or `schedule`
+  one-shot timers when waiting), never with a long-lived `run_command`.
+- If a `run_command` unexpectedly backgrounds itself, wait for it or
+  `manage_task(kill)` it **in the same turn** before the ACP process can
+  restart, confirming the cancellation `<SYSTEM_MESSAGE>` arrives. If an ACP
+  restart ever leaves a stale `task-*` in `manage_task(list)`, warn the user
+  that the session is poisoned and recommend starting a fresh thread.
 
 For local work, prefer a named terminal-multiplexer session or block when one
 is available. Treat the tuple `(host, multiplexer, session, block/pane)` as the

@@ -461,6 +461,12 @@ unrelated, conflict-free work in separate tasks.
   `Monitor`, whose result carries `taskId`. A PreToolUse `Bash` matcher
   also gets Monitor commands, but as Bash calls it cannot allow, so a
   guard that allows any Monitor command must name `Monitor` too.
+- In Antigravity ACP (`agy_acp_server`), never let long-running commands spill
+  into `run_command`'s built-in background `task-*` tracker: an ACP restart
+  leaves that `task-*` permanently `RUNNING` across `session/load` and hangs
+  subsequent turns. Launch long commands detached via `systemd-run --user` or
+  `job-log --rex` so `run_command` exits immediately (see the
+  `async-command-runner` skill).
 - Keep provider-neutral agent skills under `.agents/skills/`. Keep Copilot
   plugins, hooks, and plugin-bundled agent definitions under `copilot/`, and
   wire client exposure through `modules/tooling/ai/`.
