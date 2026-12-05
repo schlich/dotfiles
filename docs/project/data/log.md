@@ -6,6 +6,8 @@ to the current day's group.
 
 ## 2026-12-05
 
+- **Tooling**: The root `.prekignore` skips hook discovery under `templates/`
+  (t126), so the dotfiles checks no longer run either scaffold's local hooks.
 - **Delivery**: Prepared the move to a self-hosted Tangled knot and spindle
   ([Tangled trunk](architecture/tangled-trunk.md), [cutover
   plan](plans/20261205-tangled-forge.md), t113). GitHub becomes a mirror of
