@@ -15,9 +15,9 @@ sources:
 # Reactive CI and Nix dashboard
 
 *Deprecated 2026-11-21: the owner retired it. homelab no longer runs the
-dashboard or its Tailscale Serve endpoint on 8443, and `tools/ci-dashboard`
-with its `ci-dashboard-feeds` and `ci-dashboard-bombadil` checks is gone.
-Fieldnotes' CI panel shows the same GitHub Actions view.*
+dashboard or its Tailscale Serve endpoint on 8443, and `tools/ci-dashboard` with
+its `ci-dashboard-feeds` and `ci-dashboard-bombadil` checks is gone. Fieldnotes'
+CI panel shows the same GitHub Actions view.*
 
 ## Purpose
 

@@ -74,10 +74,13 @@ software project's memory and system of record. The division of labor:
 ## Conventions
 
 - **Inclusion link** = a markdown link on its own line — it makes the target a
-  child in the graph. Hubs (`data/plans.md`, `data/features.md`, …)
-  inclusion-link their members; that link, not the directory, is what makes a
-  document a plan or a feature. Inline links (inside sentences/list items) are
-  soft references for cross-cutting relationships.
+  child in the graph. Leave a blank line between inclusion links: links on
+  consecutive lines form one paragraph and include nothing (the
+  `iwe-project-graph` check fails on a document no hub includes). Hubs
+  (`data/plans.md`, `data/features.md`, …) inclusion-link their members; that
+  link, not the directory, is what makes a document a plan or a feature. Inline
+  links (inside sentences/list items) are soft references for cross-cutting
+  relationships.
 - **Dual representation**: a work item's stage lives in frontmatter *and* as its
   link's position in the hub (`## Active`/`## Done`/`## Cancelled` in plans,
   `## High`/`## Done` in backlog). Change both together; every item stays listed
