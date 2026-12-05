@@ -401,7 +401,9 @@ stay as sibling changes, and `jj edit` returns to one.
 
 Keep six at a time, in JJ and Git repositories alike: at most six open topics
 (heads trunk does not hold yet), six changes in one topic's stack, and six
-workspaces or worktrees. `jj topics` lists the open topics, and
+workspaces or worktrees. The limits hold per project: each repository has its
+own six open topics, tasks, and workspaces, and other projects' do not count
+against them. `jj topics` lists the open topics, and
 `honeycomb census` counts topics, worktrees, and open tasks in a Git
 repository. Check before starting a topic. When a count is at six or more,
 do not start another on your own initiative: finish, park, or abandon one
