@@ -20,7 +20,6 @@
     system.inputs.den.inputs.nix-effects.inputs.nixpkgs.follows = "system/nixpkgs";
     builds.inputs.iets.inputs.nixpkgs.follows = "system/nixpkgs";
     builds.inputs.nix-grpc-store.inputs.nixpkgs.follows = "system/nixpkgs";
-    builds.inputs.tangled.inputs.nixpkgs.follows = "system/nixpkgs";
     desktop.inputs.niri.inputs.nixpkgs.follows = "system/nixpkgs";
     desktop.inputs.noc-minimizer.inputs.nixpkgs.follows = "system/nixpkgs";
     desktop.inputs.dicta.inputs.nixpkgs.follows = "system/nixpkgs";
@@ -35,10 +34,13 @@
     terminal.inputs.vcs.inputs.ci.inputs.nixpkgs.follows = "system/nixpkgs";
     terminal.inputs.vcs.inputs.ci.inputs.osc7501-nu.follows = "terminal/shell/osc7501-nu";
     terminal.inputs.vcs.inputs.jj-graph.inputs.nixpkgs.follows = "system/nixpkgs";
-    # Only tangled's non-flake default.nix uses flake-compat. Nix 2.34
-    # cannot refetch the lix tarball it locks (the locked URL keeps a ?rev=
-    # that the fetch drops), which fails a fresh evaluation once the source
-    # leaves homelab's store.
+    # Tangled keeps its own pinned nixos-26.05 nixpkgs: unstable's
+    # cargoUseSystemLibs hook exports AWS_LC_SYS_USE_SYSTEM=1, which breaks
+    # hydrant-ffi in spindle, and upstream tests knot-rs, spindle, and its
+    # microVM image against that release. Only tangled's non-flake default.nix
+    # uses flake-compat; Nix 2.34 cannot refetch the lix tarball it locks (the
+    # locked URL keeps a ?rev= that the fetch drops), which fails a fresh
+    # evaluation once the source leaves homelab's store.
     builds.inputs.tangled.inputs.flake-compat.follows = "";
     agents.inputs.fieldnotes.inputs.nixpkgs.follows = "system/nixpkgs";
     agents.inputs.clients.inputs.llm-agents.inputs.nixpkgs.follows = "system/nixpkgs";

@@ -6,6 +6,11 @@ to the current day's group.
 
 ## 2026-12-05
 
+- **Delivery**: Switched homelab's Tangled knot and spindle from public
+  Tailscale Funnel to private tailnet-only Tailscale Serve (with
+  `http.block_private_addresses = false`, `server.dev = true`, and
+  `IDRESOLVER_DEV=1` for MagicDNS) and stopped forcing `tangled` onto unstable
+  `nixpkgs` so `hydrant-ffi` builds without `AWS_LC_SYS_USE_SYSTEM=1`.
 - **Tooling**: The root `.prekignore` skips hook discovery under `templates/`
   (t126), so the dotfiles checks no longer run either scaffold's local hooks.
 - **Delivery**: Prepared the move to a self-hosted Tangled knot and spindle
