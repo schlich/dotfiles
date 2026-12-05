@@ -16,5 +16,5 @@ panel in the CI dashboard. They should give p50 and p90 per phase, time spent
 waiting for local checks, time lost to landings that started over, and the trend
 by day. Read the same status records the traces come from, so the history goes
 back to 2026-10-07. Use it to tell whether the FIFO landing queue in ci reduces
-lock waits and retries. Motivated by
-[traces of ci landings](../features/ci-traces.md).
+lock waits and retries. Motivated by [traces of ci
+landings](../features/ci-traces.md).

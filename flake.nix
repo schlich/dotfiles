@@ -999,6 +999,43 @@
               done
               touch "$out"
             '';
+        # The project graph's gate (docs/project/AGENTS.md): normalized,
+        # schema-valid, no broken links, and every document included by its
+        # hub. prek's iwe-project-graph hook normalizes before this runs.
+        iwe-project-graph =
+          let
+            # IWE's caches, which .gitignore keeps out of the repository but
+            # path: flake references still copy.
+            src = lib.fileset.toSource {
+              root = ./docs/project;
+              fileset = lib.fileset.difference ./docs/project (
+                lib.fileset.unions (
+                  [ (lib.fileset.fileFilter (file: file.hasExt "db") ./docs/project/.iwe) ]
+                  ++ map lib.fileset.maybeMissing [
+                    ./docs/project/iwe.log
+                    ./docs/project/.iwe/snapshots
+                    ./docs/project/.iwe/HEAD
+                    ./docs/project/.iwe/ACTIVE_HEAD
+                    ./docs/project/.iwe/last_refresh
+                  ]
+                )
+              );
+            };
+          in
+          pkgs.runCommand "iwe-project-graph-check"
+            {
+              nativeBuildInputs = [
+                pkgs.diffutils
+                pkgs.iwe
+                pkgs.nushell
+              ];
+            }
+            ''
+              export HOME="$TMPDIR/home"
+              mkdir -p "$HOME"
+              ${pkgs.nushell}/bin/nu --no-config-file ${./tools/iwe-graph-check.nu} ${src}
+              touch "$out"
+            '';
         whitespace =
           let
             # Leave out what the globs below skip, so ignored state such as

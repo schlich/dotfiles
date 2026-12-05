@@ -46,23 +46,22 @@ their drawing:
 - **Collectors** (`collect.ts`): the TUI's collectors, without Solid. One
   repository hub per directory and one host hub per server process, shared by
   every location through a registry keyed by the file's store path.
-- **Shared front-end layer** (`shared/`): `client.ts` watches each directory
-  in view (at once, on `changed`, and every 20 seconds, which keeps the
-  collectors running) and shows each notice once; `views.ts` holds the section
-  rows, summaries, and overview lifted out of `tui.tsx`, beside `model.ts` and
-  the RPC.
+- **Shared front-end layer** (`shared/`): `client.ts` watches each directory in
+  view (at once, on `changed`, and every 20 seconds, which keeps the collectors
+  running) and shows each notice once; `views.ts` holds the section rows,
+  summaries, and overview lifted out of `tui.tsx`, beside `model.ts` and the
+  RPC.
 - **TUI part** (`tui.tsx`): unchanged on screen, now fed by `client.ts`.
 - **Desktop part** (`desktop/gui.tsx`, `desktop/gui.css`): a composer pill that
   sums the workflow up and opens a section, and a Workflow tab in the session's
-  side region with every row, **Open**, **Copy**, and refresh.
-  `desktop/build/` bundles it with the GUI Vite preset into
-  `gui-experimental.cjs`, and type-checks the server and desktop parts against
-  the plugin SDK, with jj-graph's `opencode-gui` lockfile.
+  side region with every row, **Open**, **Copy**, and refresh. `desktop/build/`
+  bundles it with the GUI Vite preset into `gui-experimental.cjs`, and
+  type-checks the server and desktop parts against the plugin SDK, with
+  jj-graph's `opencode-gui` lockfile.
 
 The directory is grouped six to a cell, as the `honeycomb-census` check
 requires: the entries and the server's files at the root, then `shared/` and
-`desktop/`. The installed plugin keeps that layout, with the bundle at its
-root.
+`desktop/`. The installed plugin keeps that layout, with the bundle at its root.
 
 This reverses the earlier plan's rejection of an RPC between a server plugin and
 the TUI: that held while the TUI was the only front end.
@@ -115,10 +114,10 @@ move the TUI onto the RPC as well.
 - [x] Pass the gate, deliver, and switch asus: delivered as `901cfc6b`, home
   generation 132.
 - [x] Answer `state` as plain JSON. A private `opencode serve` showed the
-  delivered server part failing OpenCode's output check
-  (`rpc.invalid_output`, "Expected JSON value"): the collectors leave fields
-  `undefined`, which the stand-in harness had let through. Checked against a
-  private server before delivering the fix.
+  delivered server part failing OpenCode's output check (`rpc.invalid_output`,
+  "Expected JSON value"): the collectors leave fields `undefined`, which the
+  stand-in harness had let through. Checked against a private server before
+  delivering the fix.
 - [ ] Open the desktop app on a session in this repository: the pill shows, and
   the Workflow tab lists every section; the TUI's sidebar and panel still
   update.
@@ -137,8 +136,8 @@ parts, views, keys, and sources.
   lists `dotfiles.workflow-status` with its server, TUI, and GUI features. A
   running service keeps the plugins it loaded until then.
 - Without touching the service, a private `opencode serve` loads the installed
-  plugin fresh: `POST /api/rpc/workflow-status/state` with
-  `location[directory]` set answers the directory's snapshot.
+  plugin fresh: `POST /api/rpc/workflow-status/state` with `location[directory]`
+  set answers the directory's snapshot.
 
 ## Out of scope
 
@@ -160,8 +159,8 @@ Verified anchor points (line numbers as of 2026-12-05):
 - `plugins/workflow-status/shared/client.ts:70` — `createWorkflowClient`
 - `plugins/workflow-status/shared/views.ts:98` — `buildViews`
 - `plugins/workflow-status/tui.tsx:129` — `useWatch`
-- `plugins/workflow-status/desktop/gui.tsx:123` — `WorkflowPanel`, the
-  Workflow tab
+- `plugins/workflow-status/desktop/gui.tsx:123` — `WorkflowPanel`, the Workflow
+  tab
 - `plugins/workflow-status/desktop/gui.tsx:363` — the composer pill
 - `modules/tooling/ai/shared/plugins.nix:65` — `workflowStatus`, the package
 

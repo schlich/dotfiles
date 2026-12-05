@@ -51,8 +51,8 @@ narrow layouts and exercise the primary controls in the browser.
 
 ## Spec changes
 
-Accepted feature:
-[Reactive CI and Nix dashboard](../features/ci-nix-dashboard.md).
+Accepted feature: [Reactive CI and Nix
+dashboard](../features/ci-nix-dashboard.md).
 
 ## Verification
 
