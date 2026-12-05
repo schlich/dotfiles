@@ -260,6 +260,12 @@ luvus quality gate and nixbot build.
   (`luvus-tID`), with the branch as a bookmark. Work only in the worktree
   your task owns; never make a task's edits in the `~/Nix/dotfiles` main
   checkout, which other sessions share.
+- A GitHub issue becomes a task with `luvus-issue N`: it assigns the issue,
+  labels it `in-progress`, comments with the task, and starts an OpenCode
+  worker whose briefing points at the `jj-graph-workflow` skill. Label an
+  issue `agent-ready` and the delivering host's `luvus-issue sync` claims it
+  for the autopilot while the board has fewer than six open tasks. Its
+  changes end with `Fixes #N`, so delivering them closes the issue.
 - A task's workspace starts on `luvus/integration` when that holds
   `trunk()` (`main@origin`), so it sees the tasks merged before it, and
   otherwise on `trunk()`, as of the last fetch. Before the first edit, run
