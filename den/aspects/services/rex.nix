@@ -49,7 +49,7 @@ in
   den.aspects.rex-home = {
     meta = config.myConfig.aspectPolicy.remote;
     homeManager = {
-      imports = [ ../../../modules/tooling/terminals/rex.nix ];
+      imports = [ ../../../modules/tooling/terminals/rex ];
       services.rex.extraListen = [ "tailnet-serve://%t/${socket}" ];
     };
   };

@@ -6,6 +6,12 @@ to the current day's group.
 
 ## 2026-12-05
 
+- **Tooling**: Updated Rex from snapshot to stable 1.0 (`1.0.1`), added
+  `rex-attach` (`github:nivox/rex-attach`), and integrated Rex into Luvus
+  ([Rex integration in Luvus](features/rex-luvus.md)): a `REX` sidebar dock,
+  `bottom-right` bar widget, `luvus-rex` event watcher, and pane actions for
+  attach, capture, port forwarding, and closing blocks across local and
+  remote `dotfiles.rex.hosts`.
 - **Terminal**: Updated [marimo notebooks in Rex](features/rex-notebooks.md)
   for the marimo host protocol
   ([marimo#12224](https://github.com/marimo-team/marimo/pull/12224)). Packaged
