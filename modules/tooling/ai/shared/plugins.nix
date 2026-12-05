@@ -33,6 +33,25 @@ let
     export const switchRepository = "schlich/dotfiles"
   '';
 
+  # The jj-shell-environment plugin, told what nixpkgs' opencode wrapper
+  # prepends (its LD_LIBRARY_PATH prefix), read from the wrapper's embedded
+  # makeCWrapper call so it follows nixpkgs. The plugin removes it from the
+  # shells and local MCP servers OpenCode starts.
+  shellEnvironment = pkgs.runCommandLocal "jj-shell-environment.ts" { } ''
+    json='{'
+    while IFS= read -r line; do
+      name=''${line#*--prefix \'}
+      name=''${name%%\'*}
+      value=''${line##*\' \':\' \'}
+      value=''${value%\'}
+      [ "$json" = '{' ] || json="$json,"
+      json="$json\"$name\":\"$value\""
+    done < <(grep -a -o -E "^ *--prefix '[A-Za-z_]+' ':' '[^']*'" ${pkgs.opencode}/bin/opencode || true)
+    json="$json}"
+    substitute ${../../../../plugins/jj-shell-environment.ts} $out \
+      --replace-fail '= {}; // @wrapper-prefixes@' "= $json; // generated from ${pkgs.opencode}/bin/opencode"
+  '';
+
   # A TUI plugin is a directory with a tui entry. OpenCode's server also scans
   # the plugin directory and skips a directory with no server entry.
   workflowStatus = pkgs.runCommandLocal "opencode-workflow-status" { } ''
@@ -60,7 +79,7 @@ in
       target = "jj-main-changeset.ts";
     };
     jj-shell-environment = {
-      source = ../../../../plugins/jj-shell-environment.ts;
+      source = shellEnvironment;
       target = "jj-shell-environment.ts";
     };
     # Version control, CI, background jobs, luvus tasks, and the NixOS switch
@@ -74,6 +93,20 @@ in
       target = "luvus-session";
     };
   };
+
+  # The generated jj-shell-environment plugin found the wrapper's prefix and
+  # removes it from shells and local MCP servers.
+  dotfiles.tooling.checks.opencode-jj-shell-environment =
+    pkgs.runCommandLocal "opencode-jj-shell-environment-check" { nativeBuildInputs = [ pkgs.bun ]; }
+      ''
+        export HOME="$TMPDIR/home"
+        mkdir -p "$HOME" plugin
+        cp ${shellEnvironment} plugin/jj-shell-environment.ts
+        cp ${../../../../plugins/jj-shell-environment.test.ts} plugin/jj-shell-environment.test.ts
+        cd plugin
+        bun test ./jj-shell-environment.test.ts
+        touch "$out"
+      '';
 
   # The plugin's parsing and summaries, and that every source transpiles.
   dotfiles.tooling.checks.opencode-workflow-status =
