@@ -4,7 +4,11 @@
 # starts a worker on it:
 #   1. reads the issue;
 #   2. refuses when a task on the board already works it (its `issue #N`
-#      note), or when the issue is closed;
+#      note), or when the issue is closed; and when a queued task no issue
+#      claims shares most of its title's words, as the nixpkgs-watch timer's
+#      tasks do, names it: `--task ID` attaches the issue to that task,
+#      putting the briefing in front of its prompt, and `--new` makes a task
+#      anyway;
 #   3. adds a task titled `TITLE (#N)`, gated like every task, whose prompt
 #      carries the issue and the jj-graph workflow (the jj-graph-workflow
 #      skill), with the notes `issue #N` and `agent AGENT`;
@@ -22,7 +26,10 @@
 # luvus-deliver moves main past them.
 #
 # Usage:
-#   luvus-issue N [--agent A] [--auto] [--no-start]   claim N and start on it
+#   luvus-issue N [--agent A] [--auto] [--no-start] [--task ID | --new]
+#                                                     claim N and start on it
+# The task goes to the luvus workspace open at this checkout, or the one
+# --workspace-id names.
 #   luvus-issue sync [--dry-run]                      claim the READY issues
 #   luvus-issue briefing N                            print N's task prompt
 #   luvus-issue plan-sync ISSUES.json TASKS.json      sync's decision, no actions
@@ -67,9 +74,45 @@ export def task-for [tasks: list<any>, n: int]: nothing -> any {
   | get --optional 0
 }
 
+# The words of a title that say what it is about: lowercase, four
+# characters or more, without the filler every title shares.
+def topic-words [title: string]: nothing -> list<string> {
+  $title | str downcase | str replace --all --regex "[^a-z0-9.]+" ' ' | split row ' '
+  | each {|w| $w | str trim --char '.' }
+  | where {|w| ($w | str length) >= 4 and $w not-in [this that with from into when then them does have make uses]}
+  | uniq
+}
+
+# Queued tasks no issue claims yet whose titles share most of their topic
+# words with the issue's: work another source (the nixpkgs-watch timer, a
+# person) already put on the board. At least two words, and at least half
+# of the shorter title's.
+export def overlapping-tasks [tasks: list<any>, title: string]: nothing -> list<any> {
+  let mine = (topic-words $title)
+  $tasks
+  | where {|t| ($t.status? | default '') == 'queued' }
+  | where {|t| not ($t.notes? | default [] | any {|n| ($n | into string | str trim) =~ '^issue #\d+$' }) }
+  | where {|t|
+      let theirs = (topic-words ($t.title? | default ''))
+      let shared = ($mine | where $it in $theirs | length)
+      let shorter = ([($mine | length) ($theirs | length)] | math min)
+      $shared >= 2 and ($shared * 2) >= $shorter
+    }
+  | each {|t| { id: $t.id, title: $t.title } }
+}
+
+# The prompt of an existing task an issue is attached to: the issue's
+# briefing, then what the task already said.
+export def attached-prompt [brief: string, old: any]: nothing -> string {
+  let old = ($old | default '' | str trim)
+  if $old == '' { $brief } else { $"($brief)\n\n## Steps already worked out\n\n($old)" }
+}
+
 # Which READY issues `sync` claims: open, labelled READY, not CLAIMED, not
 # assigned, not already on the board, oldest first, up to the room left
-# under CAP open tasks.
+# under CAP open tasks. An issue a queued task already covers is not
+# claimed but listed under `overlapping`, for a person to attach with
+# `luvus-issue N --task ID`.
 export def plan-sync [issues: list<any>, tasks: list<any>, --cap: int = 6]: nothing -> record {
   let open_tasks = ($tasks | where {|t| ($t.status? | default '') in $OPEN } | length)
   let room = ([($cap - $open_tasks) 0] | math max)
@@ -80,11 +123,14 @@ export def plan-sync [issues: list<any>, tasks: list<any>, --cap: int = 6]: noth
     | where {|i| $READY in (do $labels $i) and $CLAIMED not-in (do $labels $i) }
     | where {|i| ($i.assignees? | default [] | is-empty) }
     | where {|i| $i.number not-in $on_board }
-    | sort-by number)
+    | sort-by number
+    | insert overlaps {|i| overlapping-tasks $tasks ($i.title? | default '') | get id })
+  let fresh = ($candidates | where {|i| $i.overlaps | is-empty })
   {
     room: $room
-    claims: ($candidates | first $room | get number)
-    waiting: ($candidates | skip $room | get number)
+    claims: ($fresh | first $room | get number)
+    waiting: ($fresh | skip $room | get number)
+    overlapping: ($candidates | where {|i| $i.overlaps | is-not-empty } | each {|i| { issue: $i.number, tasks: $i.overlaps } })
   }
 }
 
@@ -143,6 +189,20 @@ def current-repo [] {
   gh-ok repo view --json nameWithOwner | from json | get nameWithOwner
 }
 
+# The luvus workspace whose directory is this repository's main checkout,
+# as luvus-task-start finds it: with several projects open, luvus needs it
+# for a task made outside a Luvus pane.
+def workspace-for-repo [] {
+  let common = (^git rev-parse --path-format=absolute --git-common-dir | complete)
+  if $common.exit_code != 0 { error make { msg: 'not in a Git checkout; pass --workspace-id' } }
+  let root = ($common.stdout | str trim | path dirname)
+  let matches = (luvus-json workspace list | get workspaces | where cwd == $root)
+  if ($matches | is-empty) {
+    error make { msg: $"no luvus workspace is open at ($root); pass --workspace-id" }
+  }
+  $matches | first | get workspace_id
+}
+
 def read-issue [repo: string, n: int] {
   gh-ok issue view ($n | into string) --repo $repo --json number,title,body,url,state,labels,assignees | from json
 }
@@ -162,17 +222,32 @@ def claim-on-github [repo: string, n: int, task: string] {
   gh-ok issue comment ($n | into string) --repo $repo --body $"Picked up as luvus task ($task) on branch `luvus/($task)`." | ignore
 }
 
-def claim [n: int, repo: string, agent: string, --auto, --no-start] {
+def claim [n: int, repo: string, agent: string, workspace: string, --task: string, --new, --auto, --no-start] {
   let issue = (read-issue $repo $n)
   if ($issue.state | str upcase) != 'OPEN' {
     error make { msg: $"issue #($n) is ($issue.state | str downcase)" }
   }
-  let existing = (task-for (luvus-json task list | get tasks) $n)
+  let tasks = (luvus-json task list | get tasks)
+  let existing = (task-for $tasks $n)
   if $existing != null {
     error make { msg: $"issue #($n) is already ($existing.id) \(($existing.status)\): ($existing.title)" }
   }
-  let added = (luvus-json task add $"($issue.title) \(#($n)\)" --prompt (briefing $issue $repo) --gate $GATE)
-  let id = $added.task.id
+  let id = if $task != null {
+    # Attach the issue to a queued task: the briefing goes in front of
+    # what the task already said.
+    let t = ($tasks | where id == $task | get --optional 0)
+    if $t == null { error make { msg: $"no task ($task) on the board" } }
+    if $t.status != 'queued' { error make { msg: $"($task) is ($t.status); only a queued task takes an issue" } }
+    luvus-json task update $task --prompt (attached-prompt (briefing $issue $repo) $t.prompt?) | ignore
+    $task
+  } else {
+    let overlaps = (overlapping-tasks $tasks $issue.title)
+    if ($overlaps | is-not-empty) and not $new {
+      let list = ($overlaps | each {|o| $"($o.id) \(($o.title)\)" } | str join ', ')
+      error make { msg: $"issue #($n) looks like queued work already on the board: ($list). Attach it with `luvus-issue ($n) --task ($overlaps | first | get id)`, or pass --new for a task of its own." }
+    }
+    (luvus-json task add $"($issue.title) \(#($n)\)" --prompt (briefing $issue $repo) --gate $GATE --workspace-id $workspace).task.id
+  }
   luvus-json task update $id --note (issue-note $n) | ignore
   luvus-json task update $id --note $"agent ($agent)" | ignore
   if $auto { luvus-json task update $id --note auto | ignore }
@@ -180,7 +255,7 @@ def claim [n: int, repo: string, agent: string, --auto, --no-start] {
   let started = if $auto or $no_start {
     if $auto { 'left to luvus-autopilot' } else { 'not started' }
   } else {
-    ^$TASK_START $id --agent $agent
+    ^$TASK_START $id --agent $agent --workspace-id $workspace
     $"started with ($agent)"
   }
   { issue: $n, task: $id, branch: $"luvus/($id)", worker: $started, url: $issue.url }
@@ -194,17 +269,22 @@ def main [
   --agent: string           # worker agent; defaults to the configured one
   --auto                    # leave the start to luvus-autopilot
   --no-start                # make the task and claim the issue only
+  --task: string            # attach the issue to this queued task instead
+  --new                     # a task of its own even when queued work overlaps
   --repo: string            # OWNER/NAME; defaults to this checkout's
+  --workspace-id: string    # luvus workspace; defaults to this checkout's
 ] {
   let repo = ($repo | default (current-repo))
   let agent = ($agent | default (configured $AGENT) | default opencode)
-  claim $number $repo $agent --auto=$auto --no-start=$no_start
+  let workspace = ($workspace_id | default (workspace-for-repo))
+  claim $number $repo $agent $workspace --task=$task --new=$new --auto=$auto --no-start=$no_start
 }
 
 # Claim every READY issue nothing has claimed, while the board has room.
 def "main sync" [
   --repo: string
   --agent: string
+  --workspace-id: string
   --dry-run                 # print the decision only
 ] {
   let repo = ($repo | default (current-repo))
@@ -212,8 +292,9 @@ def "main sync" [
   let issues = (gh-ok issue list --repo $repo --state open --label $READY --limit 100 --json number,title,state,labels,assignees | from json)
   let p = (plan-sync $issues (luvus-json task list | get tasks) --cap $CAP)
   if $dry_run { return $p }
+  let workspace = ($workspace_id | default (workspace-for-repo))
   let claimed = ($p.claims | each {|n|
-    try { claim $n $repo $agent --auto } catch {|e| { issue: $n, error: $e.msg } }
+    try { claim $n $repo $agent $workspace --auto } catch {|e| { issue: $n, error: $e.msg } }
   })
   $p | insert claimed $claimed
 }
