@@ -899,9 +899,9 @@ def --env main [
   # GitHub counts these conclusions as passing a required check.
   let passing = [success neutral skipped]
   let waiting_since = (date now)
-  mut previous_checks = []
-  # Typed, since Nushell fixes a `mut` bound to null to `nothing`, and the
-  # first progress string then fails the assignment (2026-12-05).
+  # Typed: a bare `null` would fix the type at `nothing`, and the first
+  # progress string nixbot reports could not be stored.
+  mut previous_checks: list<any> = []
   mut previous_build: any = null
   loop {
     let runs = $check | each {|name|

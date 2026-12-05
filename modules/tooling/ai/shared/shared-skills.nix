@@ -2,6 +2,7 @@
 
 {
   archify = "${inputs.archify}/archify";
+  async-command-runner = ../../../../.agents/skills/async-command-runner;
   autoresearch = "${inputs.autoresearch}/.agents/skills/autoresearch";
   marimo-pair = "${inputs.marimo-pair}/skills/marimo-pair";
   bash-feedback = ../../../../.agents/skills/bash-feedback;

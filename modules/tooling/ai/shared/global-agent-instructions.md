@@ -208,6 +208,15 @@ script, use valid Nushell syntax.
   then fails. An evaluator replacing a worker that outgrew its memory
   budget is routine and raises none.
 
+- On Antigravity ACP, never let long-running commands (`nix build`,
+  `nix flake check`, `nix-fast-build`, test suites, or installs) spill into
+  `run_command`'s built-in background task tracker (`task-*`): if the ACP
+  process restarts while a `task-*` is active, `session/load` reloads it as
+  permanently `RUNNING`, `manage_task(kill)` cannot clear it, and every
+  subsequent turn in that thread hangs after replying. Launch long commands
+  detached with `systemd-run --user` (or `job-log --rex`) so `run_command`
+  exits immediately, and follow the `async-command-runner` skill.
+
 - Edit files with the harness's own editing tools, not with Nushell `save`
   or `str replace` pipelines. Claude Code's checkpoints and rewind track
   only its own edits, so a file written from the evaluate tool cannot be
