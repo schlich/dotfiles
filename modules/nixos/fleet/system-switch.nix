@@ -307,6 +307,11 @@ in
       }:%h/.nix-profile/bin:/run/current-system/sw/bin";
       serviceConfig = {
         Type = "oneshot";
+        # The fetch from each canary still goes over ssh, which fails when
+        # Tailscale SSH asks for a browser check. This user unit could reach
+        # the Rex server instead (rex is in ~/.nix-profile/bin and its socket
+        # in the runtime directory), as luvus-deliver's remote-run does, but
+        # the fetch lives in deploy/reverts.nu, which needs its own change.
         ExecStart = "${deployReverts}/bin/deploy-reverts notify ${lib.escapeShellArgs (lib.unique cfg.notify.sources)}";
         # Each canary's fetch is cut off after 60 seconds, and notifications
         # wait for an answer in units of their own, so a run past this is stuck.
