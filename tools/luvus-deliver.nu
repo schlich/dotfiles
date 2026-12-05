@@ -8,12 +8,18 @@
 # commit. Then it pushes the branch to GitHub, waits for nixbot's checks on
 # that commit, and moves main to it. The main-checks ruleset admits only a
 # commit whose nixbot checks passed, and GitHub refuses a push that is not a
-# fast-forward, so this never rewrites main. It waits for homelab to build,
-# so agents run it as a `job-log` job.
+# fast-forward, so this never rewrites main. Once main has moved, it prunes
+# what main now holds: delivered branches, their worktrees, and the leases
+# finished tasks still hold. It waits for homelab to build, so agents run it
+# as a `job-log` job.
 
 # vcs.nix replaces this with a store path. Tests replace it with
 # LUVUS_DELIVER_DEN, a JSON file of what den-reach.nix returns.
 const default_reach = "@reach@"
+
+# vcs.nix replaces this with honeycomb's store path; unreplaced, as in the
+# tests, `honeycomb` comes from PATH.
+const default_honeycomb = "@honeycomb@"
 
 # Changed paths that carry a mitigation whatever hosts they reach: secrets
 # and the keys they are encrypted to, host-local hardware, storage, and boot
@@ -757,6 +763,28 @@ def advance-local-main [root: string, sha: string] {
   }
 }
 
+# Remove what main now holds, as `honeycomb prune --yes` does: delivered
+# branches with their worktrees and luvus workspaces, worktrees left on no
+# branch at a delivered commit, and leases of finished tasks. It keeps a
+# worktree with uncommitted work or one in use. Left to the delivering agent,
+# this was skipped whenever its session ended first, and the leftovers piled
+# up. Main has already moved, so a failure here only says so.
+def prune-delivered [root: string] {
+  let honeycomb = if ($default_honeycomb | str starts-with "@") { "honeycomb" } else { $default_honeycomb }
+  let found = if ($honeycomb | str starts-with "/") { $honeycomb | path exists } else { which $honeycomb | is-not-empty }
+  if not $found {
+    print "Pruned nothing: honeycomb is not installed here."
+    return
+  }
+  let pruned = (do { cd $root; ^$honeycomb prune --yes } | complete)
+  let said = ($pruned.stdout + $pruned.stderr | str trim)
+  if $pruned.exit_code != 0 {
+    print $"Pruning what main holds failed: ($said | lines | last 1 | get -o 0 | default $'exit ($pruned.exit_code)'). Run `honeycomb prune` to see it."
+  } else if $said != "" {
+    print $said
+  }
+}
+
 # The integration branch's head and main's, with main fetched first.
 def endpoints [repo: path, branch: string] {
   let root = (^git -C $repo rev-parse --show-toplevel | str trim)
@@ -855,6 +883,7 @@ def main [
   ^git -C $root push --quiet origin $"($sha):refs/heads/main"
   advance-local-main $root $sha
   print $"Delivered: main is now ($short)."
+  prune-delivered $root
   if "canary-first" in ($verdict.mitigations | get -o id | default []) {
     let problems = (wait-canaries $verdict.canaries $sha $started $deadline $poll)
     let outcome = { id: canary-first, ok: ($problems | is-empty), problems: $problems }

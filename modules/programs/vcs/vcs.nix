@@ -110,10 +110,15 @@ let
   jjShape = inputs.jj-graph.packages.${pkgs.stdenv.hostPlatform.system}.jj-shape;
   # dotfiles' delivery: luvus/integration to main once its risk verdict
   # allows it and nixbot passes on it.
+  # It ends with `honeycomb prune --yes`, so nothing it delivered stays behind.
   luvusDeliver = pkgs.writeNuScriptBin "luvus-deliver" (
-    builtins.replaceStrings [ "@reach@" ] [ "${../../../tools/den-reach.nix}" ] (
-      builtins.readFile ../../../tools/luvus-deliver.nu
-    )
+    builtins.replaceStrings
+      [ "@reach@" "@honeycomb@" ]
+      [
+        "${../../../tools/den-reach.nix}"
+        (lib.getExe (inputs.honeycomb.overlays.default pkgs pkgs).honeycomb)
+      ]
+      (builtins.readFile ../../../tools/luvus-deliver.nu)
   );
 in
 {

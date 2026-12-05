@@ -16,13 +16,14 @@
 let
   rex = lib.getExe config.programs.rex.package;
 
-  # notebook-serve around a marimo: nixpkgs' here, a stand-in in the check.
+  # notebook-serve around a marimo: the home's marimo 0.26, which agents pair
+  # with through `marimo pair`, here; a stand-in in the check.
   serveWith =
     marimo:
     pkgs.writeNuScriptBin "notebook-serve" (
       lib.replaceStrings [ "@marimo@" ] [ marimo ] (builtins.readFile ./notebook-serve.nu)
     );
-  serve = serveWith (lib.getExe pkgs.marimo);
+  serve = serveWith (lib.getExe (import ../../knowledge/marimo-package.nix { inherit lib pkgs; }));
 
   notebookConfig = (pkgs.formats.json { }).generate "notebook.json" {
     inherit rex;

@@ -332,11 +332,16 @@ luvus quality gate and nixbot build.
   From a finished worktree, run `luvus-ship --task ID` as a `job-log` job:
   it runs prek, `luvus-jj sync`, and the gate, merges exactly the commit
   the gate passed into `luvus/integration` (aborting on a conflict), and
-  marks the task done with a note naming both commits. A failure stops it with the step and what to fix;
-  rerun it afterwards. homelab's autopilot (`luvus-autopilot`,
-  `services.luvusAutopilot`) also merges every gated task that luvus
-  workers finish (`done`) in that checkout, and, with
-  `services.luvusDeliver`, starts `luvus-autodeliver.service` once
+  marks the task done with a note naming both commits. On a host whose
+  autopilot does not deliver (asus), it then delivers as well: it merges
+  `origin/main` in when needed and runs `luvus-deliver`, so no merge waits
+  in a branch nothing there would push (`--merge-only` stops after the
+  merge). A failure stops it with the step and what to fix;
+  rerun it afterwards. Only homelab's autopilot (`luvus-autopilot`,
+  `services.luvusAutopilot`) merges every gated task that luvus
+  workers finish (`done`) in that checkout; asus's watches task
+  dependencies only. With
+  `services.luvusDeliver`, homelab's starts `luvus-autodeliver.service` once
   `luvus/integration` has been quiet for ten minutes. That runs
   `luvus-deliver` with its mitigations, merging `origin/main` in first when
   needed, then removes the delivered tasks' worktrees; homelab's canary
@@ -370,14 +375,15 @@ luvus quality gate and nixbot build.
   `~/.local/state/luvus-deliver/risk.jsonl` for review after landing, and a
   high-risk landing sends a desktop notification. A failed gate, CI run,
   mitigation, or unresolved merge conflict stops delivery and is reported.
-- Once a task is delivered, remove its worktree with
-  `luvus worktree remove PATH`, which refuses while a task, lease, or live
-  agent still uses it and forgets its jj workspace too, and delete its
-  branch with `git branch -D BRANCH`:
-  `main` holds its commits, and a branch kept after delivery only crowds the
-  list of open work. `honeycomb prune` lists every branch `main` already
-  holds, and `--yes` removes them with their worktrees; run it with `--yes`
-  only for branches this session delivered, or when the user asks. Then offer to archive the session
+- Once `main` moves, `luvus-deliver` runs `honeycomb prune --yes` itself: it
+  deletes every branch `main` holds with its worktree and jj workspace,
+  removes worktrees left on no branch at a delivered commit, and releases
+  the leases finished tasks still hold. It keeps a worktree with uncommitted
+  work, or one a live agent or open task uses, and says which it kept; finish
+  or discard those by hand. `honeycomb prune` lists what is left at any
+  time. `honeycomb census` also counts stray changes: jj changes off `main`
+  that no bookmark or workspace leads to, such as a commit made in the shared
+  checkout. Give each a task or abandon it; never leave one. Then offer to archive the session
   in the same turn: in the Claude desktop app, end the turn with the
   wrap-up's `archive` action as the first button; elsewhere, say in one line
   that the session can be archived. Archive only on the user's click or yes.

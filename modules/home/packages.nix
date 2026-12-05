@@ -36,6 +36,8 @@ let
       };
     };
   jev = import ../../jev/package.nix { inherit pkgs; };
+  # marimo 0.26, whose `marimo pair` CLI the marimo-pair skill uses.
+  marimo = import ../tooling/knowledge/marimo-package.nix { inherit lib pkgs; };
   # Opens a URL in Quest Browser over ADB. A localhost URL is reverse-forwarded
   # so the headset reaches this machine's port without an IP address.
   questOpen = pkgs.writeNuScriptBin "quest-open" ''
@@ -201,6 +203,10 @@ in
     openchamber = {
       inherit (pkgs.callPackage ./openchamber/openchamber.nix { }) version;
       reason = "replace modules/home/openchamber/openchamber.nix, a build of the npm release, with pkgs.openchamber in modules/home/packages.nix";
+    };
+    marimo = {
+      inherit (marimo) version;
+      reason = "replace modules/tooling/knowledge/marimo-package.nix (marimo 0.26 with its own msgspec 0.22) with pkgs.marimo in modules/home/packages.nix and modules/tooling/terminals/rex-notebooks/default.nix";
     };
     wland = {
       inherit (wland) version;

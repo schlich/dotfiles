@@ -33,12 +33,86 @@ let
     export const switchRepository = "schlich/dotfiles"
   '';
 
-  # A TUI plugin is a directory with a tui entry. OpenCode's server also scans
-  # the plugin directory and skips a directory with no server entry.
-  workflowStatus = pkgs.runCommandLocal "opencode-workflow-status" { } ''
+  # The jj-shell-environment plugin, told what nixpkgs' opencode wrapper
+  # prepends (its LD_LIBRARY_PATH prefix), read from the wrapper's embedded
+  # makeCWrapper call so it follows nixpkgs. The plugin removes it from the
+  # shells and local MCP servers OpenCode starts.
+  shellEnvironment = pkgs.runCommandLocal "jj-shell-environment.ts" { } ''
+    json='{'
+    while IFS= read -r line; do
+      name=''${line#*--prefix \'}
+      name=''${name%%\'*}
+      value=''${line##*\' \':\' \'}
+      value=''${value%\'}
+      [ "$json" = '{' ] || json="$json,"
+      json="$json\"$name\":\"$value\""
+    done < <(grep -a -o -E "^ *--prefix '[A-Za-z_]+' ':' '[^']*'" ${pkgs.opencode}/bin/opencode || true)
+    json="$json}"
+    substitute ${../../../../plugins/jj-shell-environment.ts} $out \
+      --replace-fail '= {}; // @wrapper-prefixes@' "= $json; // generated from ${pkgs.opencode}/bin/opencode"
+  '';
+
+  # The plugin directory: the server part (index.ts) and its collectors, which
+  # OpenCode's server loads; the TUI part (tui.tsx); the modules both front
+  # ends share (shared/); and the desktop part, which desktop/build/ bundles
+  # with Vite into gui-experimental.cjs. The TUI and the desktop app read the
+  # server part through the plugin's RPC. tsc checks the server and desktop
+  # parts against OpenCode's plugin SDK, and the tests run, before the bundle
+  # is built. desktop/build/'s lockfile is jj-graph's opencode-gui one, so both
+  # plugins build with the same SDK and tools; after changing it, take
+  # npmDepsHash from `prefetch-npm-deps desktop/build/package-lock.json`.
+  # nixpkgs-watch: not a workaround: it builds this repository's own plugin
+  workflowStatus = pkgs.buildNpmPackage {
+    pname = "opencode-workflow-status";
+    version = "0.2.0";
+    src = lib.fileset.toSource {
+      root = workflowSource;
+      fileset = lib.fileset.unions [
+        (lib.fileset.fileFilter (
+          file: file.hasExt "ts" || file.hasExt "tsx" || file.hasExt "css"
+        ) workflowSource)
+        (workflowSource + "/desktop/build/package.json")
+        (workflowSource + "/desktop/build/package-lock.json")
+        (workflowSource + "/desktop/build/tsconfig.json")
+      ];
+    };
+    sourceRoot = "source/desktop/build";
+    npmDepsHash = "sha256-o/7d+9+pM6gs9dw55YUPgRdWvTGr6TfZoYJOiIQVuGs=";
+    nativeBuildInputs = [ pkgs.bun ];
+    # Only desktop/build/ is writable after unpacking. tsc reads the plugin
+    # through plugin/, so its imports resolve from desktop/build/node_modules.
+    preBuild = ''
+      chmod -R u+w ../..
+      cp ${workflowTools} ../../tools.ts
+      ln -s ../.. plugin
+      npx tsc -p tsconfig.json
+    '';
+    postBuild = ''
+      (cd ../.. && HOME=$TMPDIR bun test ./shared/model.test.ts ./shared/views.test.ts)
+    '';
+    # The plugin's own layout, entries at the root, without its tests and build.
+    installPhase = ''
+      runHook preInstall
+      mkdir -p $out/shared
+      cp dist/gui-experimental.cjs $out/
+      cd ../..
+      cp index.ts collect.ts tools.ts tui.tsx $out/
+      cp shared/rpc.ts shared/model.ts shared/views.ts shared/client.ts $out/shared/
+      runHook postInstall
+    '';
+    meta.description = "OpenCode plugin for the workflow around a session, in the TUI and the desktop app";
+  };
+
+  # Luvus's OpenCode integration: the TUI plugin that reports the pane's
+  # session to Luvus for exact resume, which `luvus integration install
+  # opencode` writes to ~/.config/opencode/luvus-v2 and adds to cli.json's
+  # plugins. Taken from the locked luvus input so it follows upgrades, and
+  # discovered from the plugin directory instead, so cli.json and its plugin
+  # list stay the TUI's own. Plain JavaScript, named tui.ts as OpenCode's
+  # discovery layout expects. Inert outside a Luvus pane.
+  luvusSession = pkgs.runCommandLocal "opencode-luvus-session" { } ''
     mkdir $out
-    cp ${workflowSource}/collect.ts ${workflowSource}/model.ts ${workflowSource}/tui.tsx $out/
-    cp ${workflowTools} $out/tools.ts
+    cp ${inputs.luvus}/src/agent/opencode/luvus-v2.js $out/tui.ts
   '';
 in
 {
@@ -48,30 +122,47 @@ in
       target = "jj-main-changeset.ts";
     };
     jj-shell-environment = {
-      source = ../../../../plugins/jj-shell-environment.ts;
+      source = shellEnvironment;
       target = "jj-shell-environment.ts";
     };
     # Version control, CI, background jobs, luvus tasks, and the NixOS switch
-    # in the sidebar and the workflow panel (plugins/workflow-status).
+    # in the TUI's sidebar and workflow panel, and in the desktop app's
+    # composer pill and Workflow tab (plugins/workflow-status). The desktop
+    # app's own server loads the server part from here too.
     workflow-status = {
       source = workflowStatus;
       target = "workflow-status";
     };
+    luvus-session = {
+      source = luvusSession;
+      target = "luvus-session";
+    };
   };
 
-  # The plugin's parsing and summaries, and that every source transpiles.
+  # The generated jj-shell-environment plugin found the wrapper's prefix and
+  # removes it from shells and local MCP servers.
+  dotfiles.tooling.checks.opencode-jj-shell-environment =
+    pkgs.runCommandLocal "opencode-jj-shell-environment-check" { nativeBuildInputs = [ pkgs.bun ]; }
+      ''
+        export HOME="$TMPDIR/home"
+        mkdir -p "$HOME" plugin
+        cp ${shellEnvironment} plugin/jj-shell-environment.ts
+        cp ${../../../../plugins/jj-shell-environment.test.ts} plugin/jj-shell-environment.test.ts
+        cd plugin
+        bun test ./jj-shell-environment.test.ts
+        touch "$out"
+      '';
+
+  # The package type-checks the server and desktop parts, runs the parsing
+  # and view tests, and builds the desktop bundle. The TUI part's OpenTUI
+  # types are not available, so it is only transpiled.
   dotfiles.tooling.checks.opencode-workflow-status =
     pkgs.runCommandLocal "opencode-workflow-status-check" { nativeBuildInputs = [ pkgs.bun ]; }
       ''
         export HOME="$TMPDIR/home"
         mkdir -p "$HOME"
-        cp -r ${workflowSource} plugin
-        chmod -R u+w plugin
-        cd plugin
-        for file in collect.ts model.ts tools.ts tui.tsx ${workflowTools}; do
-          bun build --no-bundle "$file" --outdir "$TMPDIR/transpiled" > /dev/null
-        done
-        bun test ./model.test.ts
+        test -s ${workflowStatus}/gui-experimental.cjs
+        bun build --no-bundle ${workflowStatus}/tui.tsx --outdir "$TMPDIR/transpiled" > /dev/null
         touch "$out"
       '';
 }

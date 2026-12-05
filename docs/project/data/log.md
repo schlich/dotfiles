@@ -4,6 +4,23 @@ The history of this workspace, newest first. The `ship` skill appends a dated
 group on every release; any skill that creates or retires a document adds a line
 to the current day's group.
 
+## 2026-12-05
+
+- **Tooling**: Planned and built [a desktop part for the workflow-status
+  plugin](plans/20261205-opencode-workflow-status-desktop.md). A server part
+  now collects, and the TUI and the desktop app read it over the plugin's RPC;
+  the desktop app shows a composer pill and a Workflow tab. Delivered to asus,
+  with a follow-up that answers the RPC in plain JSON; it awaits a try in the
+  desktop app.
+- **Architecture**: [Deliver on ship](architecture/deliver-on-ship.md). On a
+  host whose autopilot does not deliver (asus), `luvus-ship` now merges
+  `origin/main` in, merges the task, and delivers in one run. Only homelab's
+  autopilot merges dotfiles tasks on its own. A ship on asus had left t99
+  merged in asus's own `luvus/integration`, where nothing would push it.
+- **Bug**: [iets cannot unpack .zip inputs](bugs/iets-cannot-unpack-zip-inputs.md).
+  `luvus-deliver`'s host listing fails on locked GitHub `.zip` inputs that are
+  not in the store yet.
+
 ## 2026-11-26
 
 - **Terminal**: Prepared [marimo notebooks in Rex](features/rex-notebooks.md).

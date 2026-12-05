@@ -4,7 +4,9 @@
 // background tasks, OpenCode's own shells), luvus tasks, and the host's staged
 // NixOS switch. A sidebar section and a home-footer item summarize it; the
 // workflow panel lists every row. Wherever the panel takes keys, its bottom
-// line names the mode and every key that works in it.
+// line names the mode and every key that works in it. The server part
+// (index.ts) collects the state, which this part watches through
+// shared/client.ts, as the desktop app's part (desktop/gui.tsx) does.
 import type { LocationRef } from "@opencode/client";
 import { Plugin } from "@opencode/plugin/tui";
 import type { PanelInput, Route } from "@opencode/plugin/tui/context";
@@ -20,32 +22,26 @@ import {
   Show,
 } from "solid-js";
 import {
-  copyText,
-  createHubs,
-  openUrl,
-  type HostHub,
-  type Hubs,
-  type RepoHub,
-  type Section,
-} from "./collect";
-import * as M from "./model";
+  createWorkflowClient,
+  type Watch,
+  type WorkflowClient,
+} from "./shared/client";
+import * as M from "./shared/model";
+import { WorkflowStatus } from "./shared/rpc";
+import {
+  buildViews,
+  overview,
+  TITLES,
+  visibleSections,
+  type SectionID,
+} from "./shared/views";
+import tools from "./tools";
 
 type Context = Plugin.Context;
 type Theme = Context["theme"];
-type SectionID = "vcs" | "ci" | "jobs" | "tasks" | "deploy";
 
 const PANEL = "workflow";
 const OPEN = "workflow.open";
-const SECTIONS: readonly SectionID[] = ["vcs", "ci", "jobs", "tasks", "deploy"];
-const TITLES: Readonly<Record<SectionID, string>> = {
-  vcs: "VCS",
-  ci: "CI",
-  jobs: "Jobs",
-  tasks: "Tasks",
-  deploy: "Deploy",
-};
-// OpenCode events after which a repository in view may have moved.
-const ACTIVITY = /^(session\.execution\.|shell\.exited|vcs\.)/;
 // Below this width the panel names only the current section.
 const NARROW = 52;
 
@@ -53,14 +49,6 @@ const NARROW = 52;
 interface Request {
   readonly section: SectionID;
   readonly at: number;
-}
-
-interface View {
-  readonly summary?: M.Summary;
-  readonly rows: readonly M.Row[];
-  /** Nothing to show here, such as Tasks without luvus or Deploy off NixOS. */
-  readonly hidden: boolean;
-  readonly updated?: number;
 }
 
 function toneColor(theme: Theme, tone: M.Tone) {
@@ -78,136 +66,56 @@ function toneColor(theme: Theme, tone: M.Tone) {
   }
 }
 
-function rowsOf<T>(
-  section: Section<T> | undefined,
-  rows: (data: T) => readonly M.Row[],
-  empty: string,
-): M.Row[] {
-  if (
-    section === undefined ||
-    (section.data === undefined &&
-      section.error === undefined &&
-      section.loading)
-  )
-    return [{ key: "loading", tone: "idle", label: "loading…" }];
-  const out: M.Row[] = [];
-  if (section.error)
-    out.push({
-      key: "error",
-      tone: "error",
-      label: section.error,
-      copy: section.error,
-    });
-  if (section.data !== undefined) out.push(...rows(section.data));
-  if (out.length === 0) out.push({ key: "empty", tone: "idle", label: empty });
-  return out;
-}
-
-function summaryOf<T>(
-  section: Section<T> | undefined,
-  summarize: (data: T) => M.Summary,
-): M.Summary | undefined {
-  if (section === undefined) return undefined;
-  if (section.data === undefined) {
-    if (section.error) return { tone: "error", text: section.error };
-    return section.loading ? { tone: "idle", text: "loading…" } : undefined;
+/** Opens a URL in the desktop's browser; over SSH there is none, and the caller copies it instead. */
+function openUrl(url: string): boolean {
+  if (!process.env.WAYLAND_DISPLAY && !process.env.DISPLAY) return false;
+  try {
+    Bun.spawn([tools.xdgOpen, url], {
+      stdin: "ignore",
+      stdout: "ignore",
+      stderr: "ignore",
+    }).unref();
+    return true;
+  } catch {
+    return false;
   }
-  const summary = summarize(section.data);
-  // Data that could not refresh is still shown, flagged.
-  return section.error
-    ? { tone: M.worst([summary.tone, "warn"]), text: summary.text }
-    : summary;
 }
 
-function buildViews(
-  repo: RepoHub | undefined,
-  host: HostHub,
-  shells: readonly M.Job[],
-  now: number,
-): Readonly<Record<SectionID, View>> {
-  const vcs = repo?.vcs();
-  const ci = repo?.ci();
-  const tasks = repo?.tasks();
-  const deploy = host.deploy();
-  const xs = host.jobs();
-  const claude = host.claude();
-  const waiting = xs.loading && claude.loading && shells.length === 0;
-  const jobs: Section<readonly M.Job[]> = {
-    data: waiting
-      ? undefined
-      : [...(xs.data ?? []), ...(claude.data ?? []), ...shells],
-    error: xs.error,
-    loading: waiting,
-    updated: Math.max(xs.updated ?? 0, claude.updated ?? 0) || undefined,
-  };
-  return {
-    vcs: {
-      summary: summaryOf(vcs, M.summarizeVcs),
-      rows: rowsOf(vcs, M.vcsRows, "no repository"),
-      hidden: false,
-      updated: vcs?.updated,
-    },
-    ci: {
-      summary: summaryOf(ci, (data) =>
-        data.checks.length > 0
-          ? M.summarizeChecks(data.checks)
-          : { tone: "idle", text: data.target },
-      ),
-      rows: rowsOf(ci, (data) => M.ciRows(data, now), "no CI"),
-      hidden: repo === undefined,
-      updated: ci?.updated,
-    },
-    jobs: {
-      summary: summaryOf(jobs, (data) => M.summarizeJobs(data, now)),
-      rows: rowsOf(
-        jobs,
-        (data) => M.jobRows(data, now),
-        "no background jobs in the last 30 minutes",
-      ),
-      hidden: false,
-      updated: jobs.updated,
-    },
-    tasks: {
-      summary: summaryOf(tasks, M.summarizeTasks),
-      rows: rowsOf(
-        tasks,
-        M.taskRows,
-        "no open luvus tasks for this repository",
-      ),
-      hidden:
-        tasks === undefined ||
-        (!tasks.loading &&
-          tasks.data === undefined &&
-          tasks.error === undefined),
-      updated: tasks?.updated,
-    },
-    deploy: {
-      summary: summaryOf(deploy, (data) => M.summarizeDeploy(data, now)),
-      rows: rowsOf(
-        deploy,
-        (data) => M.deployRows(data, now),
-        "no switches recorded",
-      ),
-      hidden:
-        !deploy.loading &&
-        deploy.data === undefined &&
-        deploy.error === undefined,
-      updated: deploy.updated,
-    },
-  };
-}
-
-/** The sections worth a line outside the panel: always VCS and CI, the rest when they need attention or report. */
-function overview(
-  views: Readonly<Record<SectionID, View>>,
-): { readonly section: SectionID; readonly summary: M.Summary }[] {
-  return SECTIONS.flatMap((section) => {
-    const view = views[section];
-    if (view.hidden || !view.summary) return [];
-    if (view.summary.tone === "idle" && section !== "vcs" && section !== "ci")
-      return [];
-    return [{ section, summary: view.summary }];
-  });
+/** Copies through OpenTUI's clipboard (the host's, and OSC 52 to the terminal), or else wl-copy. */
+async function copyText(renderer: unknown, value: string): Promise<boolean> {
+  try {
+    const core = (await import("@opentui/core")) as Record<string, any>;
+    const clipboard = core.createClipboard({
+      host: core.createHostClipboard(),
+      terminal: core.createRendererClipboardAdapter(renderer),
+    });
+    try {
+      const result = await clipboard.writeText(value.replaceAll("\0", ""), {
+        destination: "all-available",
+        selection: "clipboard",
+      });
+      if (
+        result?.host?.status === "written" ||
+        result?.terminal?.status === "attempted"
+      )
+        return true;
+    } finally {
+      await clipboard.dispose?.();
+    }
+  } catch {
+    // Fall through to wl-copy.
+  }
+  if (!process.env.WAYLAND_DISPLAY) return false;
+  try {
+    const child = Bun.spawn([tools.wlCopy], {
+      stdin: new Response(value),
+      stdout: "ignore",
+      stderr: "ignore",
+    });
+    return (await child.exited) === 0;
+  } catch {
+    return false;
+  }
 }
 
 function useClock(interval: number) {
@@ -217,23 +125,27 @@ function useClock(interval: number) {
   return now;
 }
 
-function useRepo(hubs: Hubs, directory: () => string | undefined) {
-  const [hub, setHub] = createSignal<RepoHub>();
+/** Watches the directory in view through the server part, while the view lasts. */
+function useWatch(client: WorkflowClient, directory: () => string | undefined) {
+  const [watch, setWatch] = createSignal<Watch>();
   createEffect(
     on(directory, (value) => {
-      if (value === undefined) return void setHub(undefined);
-      const lease = hubs.repo(value);
-      setHub(() => lease.hub);
+      if (value === undefined) return void setWatch(undefined);
+      const lease = client.watch(value);
+      setWatch(() => lease.watch);
       onCleanup(lease.release);
     }),
   );
-  return hub;
+  return watch;
 }
 
-function useHost(hubs: Hubs) {
-  const lease = hubs.host();
-  onCleanup(lease.release);
-  return lease.hub;
+/** Every section's view of the watched directory, with OpenCode's shells among its jobs. */
+function viewsOf(
+  watch: Watch | undefined,
+  shells: readonly M.Job[],
+  now: number,
+) {
+  return buildViews(watch?.snapshot(), watch?.error(), shells, now);
 }
 
 /** OpenCode's own shells at a location, as jobs. */
@@ -251,7 +163,7 @@ function useShells(context: Context, location: () => LocationRef | undefined) {
 
 function SidebarSection(props: {
   context: Context;
-  hubs: Hubs;
+  client: WorkflowClient;
   sessionID: string;
   open: (section?: SectionID) => void;
 }) {
@@ -262,13 +174,10 @@ function SidebarSection(props: {
   const location = createMemo(
     () => session()?.location ?? props.context.location,
   );
-  const repo = useRepo(props.hubs, () => location()?.directory);
-  const host = useHost(props.hubs);
+  const watch = useWatch(props.client, () => location()?.directory);
   const now = useClock(15_000);
   const shells = useShells(props.context, location);
-  const lines = createMemo(() =>
-    overview(buildViews(repo(), host, shells(), now())),
-  );
+  const lines = createMemo(() => overview(viewsOf(watch(), shells(), now())));
   const shortcut = () => props.context.keymap.shortcuts(OPEN)[0];
 
   return (
@@ -321,24 +230,25 @@ function SidebarSection(props: {
   );
 }
 
-function HomeStatus(props: { context: Context; hubs: Hubs; open: () => void }) {
+function HomeStatus(props: {
+  context: Context;
+  client: WorkflowClient;
+  open: () => void;
+}) {
   const theme = () => props.context.theme;
   const dimensions = useTerminalDimensions();
   const location = () => props.context.location;
-  const repo = useRepo(props.hubs, () => location()?.directory);
-  const host = useHost(props.hubs);
+  const watch = useWatch(props.client, () => location()?.directory);
   const now = useClock(15_000);
   const shells = useShells(props.context, location);
   const parts = createMemo(() =>
-    overview(buildViews(repo(), host, shells(), now())).map(
-      ({ section, summary }) => ({
-        tone: summary.tone,
-        text:
-          section === "vcs"
-            ? summary.text.slice(0, 28)
-            : `${TITLES[section]} ${M.glyph[summary.tone]}`,
-      }),
-    ),
+    overview(viewsOf(watch(), shells(), now())).map(({ section, summary }) => ({
+      tone: summary.tone,
+      text:
+        section === "vcs"
+          ? summary.text.slice(0, 28)
+          : `${TITLES[section]} ${M.glyph[summary.tone]}`,
+    })),
   );
   const tone = createMemo(() => M.worst(parts().map((part) => part.tone)));
   const shortcut = () => props.context.keymap.shortcuts(OPEN)[0];
@@ -396,7 +306,7 @@ function keepVisible(scroll: unknown, index: number) {
 
 function WorkflowView(props: {
   context: Context;
-  hubs: Hubs;
+  client: WorkflowClient;
   location: () => LocationRef | undefined;
   panel?: PanelInput;
   request: () => Request | undefined;
@@ -404,14 +314,11 @@ function WorkflowView(props: {
 }) {
   const theme = () => props.context.theme;
   const dimensions = useTerminalDimensions();
-  const repo = useRepo(props.hubs, () => props.location()?.directory);
-  const host = useHost(props.hubs);
+  const watch = useWatch(props.client, () => props.location()?.directory);
   const now = useClock(1_000);
   const shells = useShells(props.context, props.location);
-  const views = createMemo(() => buildViews(repo(), host, shells(), now()));
-  const visible = createMemo(() =>
-    SECTIONS.filter((id) => !views()[id].hidden),
-  );
+  const views = createMemo(() => viewsOf(watch(), shells(), now()));
+  const visible = createMemo(() => visibleSections(views()));
 
   // NORMAL moves through a section's rows; DETAIL reads one row. Esc goes back
   // one step: from DETAIL to NORMAL, and from NORMAL out of the view.
@@ -472,15 +379,8 @@ function WorkflowView(props: {
     const ids = visible();
     show(ids[(ids.indexOf(section()) + offset + ids.length) % ids.length]);
   };
-  const refresh = (all: boolean) => {
-    const target = section();
-    if (all) {
-      repo()?.refresh();
-      host.refresh();
-    } else if (target === "vcs" || target === "ci" || target === "tasks")
-      repo()?.refresh(target);
-    else host.refresh(target);
-  };
+  const refresh = (all: boolean) =>
+    watch()?.refresh(all ? undefined : section());
   const copy = async (value: string) => {
     const copied = await copyText(props.context.renderer, value);
     props.context.ui.toast.show({
@@ -906,22 +806,25 @@ function Commands(props: { context: Context; toggle: () => void }) {
 export default Plugin.define({
   id: "dotfiles.workflow-status",
   setup(context) {
-    const hubs = createHubs((notice) => {
-      context.ui.toast.show({
-        variant: notice.variant,
-        title: notice.title,
-        message: notice.message,
-        duration: notice.variant === "error" ? 10_000 : 5_000,
-      });
-      if (notice.variant === "error")
-        void context.attention
-          .notify({
-            title: notice.title,
-            message: notice.message,
-            notification: { when: "blurred" },
-            sound: { name: "error", when: "blurred" },
-          })
-          .catch(() => undefined);
+    const client = createWorkflowClient({
+      rpc: () => context.client.rpc(WorkflowStatus),
+      notice: (notice) => {
+        context.ui.toast.show({
+          variant: notice.variant,
+          title: notice.title,
+          message: notice.message,
+          duration: notice.variant === "error" ? 10_000 : 5_000,
+        });
+        if (notice.variant === "error")
+          void context.attention
+            .notify({
+              title: notice.title,
+              message: notice.message,
+              notification: { when: "blurred" },
+              sound: { name: "error", when: "blurred" },
+            })
+            .catch(() => undefined);
+      },
     });
     const [request, setRequest] = createSignal<Request>();
     let previous: Route = { type: "home" };
@@ -961,16 +864,12 @@ export default Plugin.define({
       context.ui.router.navigate({ type: "plugin", name: PANEL });
     };
 
-    const unlisten = context.data.listen(({ details }) => {
-      if (ACTIVITY.test(details.type)) hubs.activity();
-    });
-
     context.ui.slot({
       append: "sidebar.content",
       render: (input) => (
         <SidebarSection
           context={context}
-          hubs={hubs}
+          client={client}
           sessionID={input.sessionID}
           open={toggle}
         />
@@ -979,7 +878,7 @@ export default Plugin.define({
     context.ui.slot({
       append: "home.footer.status",
       render: () => (
-        <HomeStatus context={context} hubs={hubs} open={() => toggle()} />
+        <HomeStatus context={context} client={client} open={() => toggle()} />
       ),
     });
     context.ui.slot({
@@ -988,7 +887,7 @@ export default Plugin.define({
         <Show when={panel.name === PANEL}>
           <WorkflowView
             context={context}
-            hubs={hubs}
+            client={client}
             panel={panel}
             location={() =>
               context.data.session.get(panel.sessionID)?.location ??
@@ -1012,7 +911,7 @@ export default Plugin.define({
         >
           <WorkflowView
             context={context}
-            hubs={hubs}
+            client={client}
             location={() => context.location}
             request={request}
             onClose={() => context.ui.router.navigate(previous)}
@@ -1025,9 +924,6 @@ export default Plugin.define({
       render: () => <Commands context={context} toggle={() => toggle()} />,
     });
 
-    return () => {
-      unlisten();
-      hubs.dispose();
-    };
+    return () => client.dispose();
   },
 });
