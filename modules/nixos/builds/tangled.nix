@@ -271,10 +271,11 @@ in
       microvm = {
         defaultImage = "nixos";
         # maxJobCount limits concurrent pipelines, not concurrent workflows in a
-        # pipeline; cap total guest memory/vCPUs to one guest so gate.yml and
+        # pipeline; cap total guest memory/vCPUs to one guest (10240 MiB guest +
+        # spindle's 96 MiB runnerBufferMiB overhead) so gate.yml and
         # checkmate.yml serialize on homelab's 15 GiB / 8 cores.
         limits.total = {
-          memoryMiB = 10240;
+          memoryMiB = 10496;
           vcpus = 6;
         };
         # Spindle resolves an image name to <imageDir>/<name>/spec.json, so
