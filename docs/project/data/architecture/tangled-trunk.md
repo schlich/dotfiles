@@ -2,8 +2,8 @@
 type: architecture
 description: The trunk moves back to Tangled — a self-hosted knot and spindle on homelab — with luvus-deliver as the only guard of main, since Tangled has no branch protection; GitHub keeps a read-only mirror.
 generated:
-  by: claude-code/opus-5.5
-  at: 2026-12-05T16:20:00Z
+  by: antigravity/gemini-4-neon-medium
+  at: 2026-12-05T19:54:00Z
 sources:
 - id: tangled-facts
   resource: hosts/homelab/tangled.nix
@@ -29,8 +29,9 @@ Tangled, replacing GitHub Actions, nixbot's GitHub App, the `main-checks`
 ruleset, and GitHub pull requests with Tangled's own knot, spindle, and pulls.
 It supersedes [GitHub trunk](github-trunk.md).
 
-- **Hosting**: a knot-rs on homelab, its own tailnet node `knot`, published by
-  Funnel; SHA-1 repositories, which jj and the GitHub mirror need.
+- **Hosting**: a knot-rs on homelab, its own tailnet node `knot`, published
+  privately on the tailnet via Tailscale Serve (never Funnel); SHA-1
+  repositories, which jj and the GitHub mirror need.
 - **CI**: a spindle on homelab replaces nixbot and GitHub Actions. `gate` builds
   `gateChecks` on every push of `luvus/*`; `checkmate` and nightly
   `remote-checks` report only. Its microVM substitutes from Harmonia and imports
@@ -44,7 +45,10 @@ It supersedes [GitHub trunk](github-trunk.md).
   mitigation, which replaced `ruleset-guarantees`.
 - **Mirror**: `luvus-deliver` pushes `main` to GitHub after each delivery; a
   failed mirror push is reported and undoes nothing.
-- **Hosts** read `main` from the knot's public HTTPS clone URL.
+- **Hosts** read `main` from the knot's tailnet HTTPS clone URL. Because
+  MagicDNS resolves both nodes into `100.64.0.0/10`, `knot-rs` sets
+  `http.block_private_addresses = false` and `spindle` runs with
+  `server.dev = true` and `IDRESOLVER_DEV=1` under closed admission.
 
 The spindle that failed here in October is not the one that returns: that one
 ran 2 GiB evaluators in a 4 GiB guest with a 30-minute timeout behind a knot

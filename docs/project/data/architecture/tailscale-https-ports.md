@@ -2,8 +2,8 @@
 type: architecture
 description: Each module that publishes through Tailscale Serve or Funnel claims its HTTPS port in one per-host option, and evaluation fails when two claims collide.
 generated:
-  by: claude-code/opus-5.5
-  at: 2026-11-21T04:30:00Z
+  by: antigravity/gemini-4-neon-medium
+  at: 2026-12-05T19:54:00Z
 sources:
 - id: registry
   resource: modules/nixos/fleet/tailscale-https.nix
@@ -43,13 +43,14 @@ trunk](tangled-trunk.md)):
 
 | Node    | Port | Service     | Exposure |
 | ------- | ---- | ----------- | -------- |
-| homelab | 443  | `spindle`   | Funnel   |
+| homelab | 443  | `spindle`   | Serve    |
 | homelab | 9443 | `marimohub` | Serve    |
 
-The spindle took homelab's 443 from nixbot, whose Funnel never claimed it.
-asus's `jj-ci-webhook`, which answered GitHub's workflow webhooks, was retired
-with GitHub Actions. The Tangled knot runs its own tailscaled as the separate
-node `knot`, so it claims nothing here.
+The spindle took homelab's 443 from nixbot (clearing its Funnel rule) and
+publishes privately on the tailnet via Tailscale Serve. asus's `jj-ci-webhook`,
+which answered GitHub's workflow webhooks, was retired with GitHub Actions. The
+Tangled knot runs its own tailscaled as the separate node `knot`, so it claims
+nothing here.
 
 marimohub stays on Serve. Its `proxy-header` auth trusts `Tailscale-User-Login`,
 which only Serve sets, and only for a signed-in tailnet user. Its port, 9443,
