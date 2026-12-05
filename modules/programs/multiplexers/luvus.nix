@@ -290,7 +290,9 @@ in
       description = ''
         Checkouts whose gated tasks the autopilot merges into
         luvus/integration as soon as they are done, without `luvus-auto`.
-        Tasks already done when it first sees them stay a backlog.
+        Tasks already done when it first sees them stay a backlog. List a
+        checkout only where something delivers its luvus/integration, such as
+        `deliver.enable`: a merge on another host waits there unpushed.
       '';
     };
     deliver = {

@@ -332,11 +332,16 @@ luvus quality gate and nixbot build.
   From a finished worktree, run `luvus-ship --task ID` as a `job-log` job:
   it runs prek, `luvus-jj sync`, and the gate, merges exactly the commit
   the gate passed into `luvus/integration` (aborting on a conflict), and
-  marks the task done with a note naming both commits. A failure stops it with the step and what to fix;
-  rerun it afterwards. homelab's autopilot (`luvus-autopilot`,
-  `services.luvusAutopilot`) also merges every gated task that luvus
-  workers finish (`done`) in that checkout, and, with
-  `services.luvusDeliver`, starts `luvus-autodeliver.service` once
+  marks the task done with a note naming both commits. On a host whose
+  autopilot does not deliver (asus), it then delivers as well: it merges
+  `origin/main` in when needed and runs `luvus-deliver`, so no merge waits
+  in a branch nothing there would push (`--merge-only` stops after the
+  merge). A failure stops it with the step and what to fix;
+  rerun it afterwards. Only homelab's autopilot (`luvus-autopilot`,
+  `services.luvusAutopilot`) merges every gated task that luvus
+  workers finish (`done`) in that checkout; asus's watches task
+  dependencies only. With
+  `services.luvusDeliver`, homelab's starts `luvus-autodeliver.service` once
   `luvus/integration` has been quiet for ten minutes. That runs
   `luvus-deliver` with its mitigations, merging `origin/main` in first when
   needed, then removes the delivered tasks' worktrees; homelab's canary

@@ -38,4 +38,6 @@ rejected are as valuable as the one you picked.*
 
 [Delivery risk](architecture/delivery-risk.md)
 
+[Deliver on ship](architecture/deliver-on-ship.md)
+
 [Workaround watch](architecture/workaround-watch.md)
