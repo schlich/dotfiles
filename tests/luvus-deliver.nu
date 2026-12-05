@@ -302,6 +302,19 @@ def main [script: path] {
   let printed = ($from_main.stdout | lines | enumerate)
   let report_at = ($printed | where {|l| $l.item | str starts-with "What each host needs" } | get -o 0.index)
   let pruned_at = ($printed | where {|l| $l.item | str contains "stub: pruned" } | get -o 0.index)
+  # Nushell restores a script's starting directory when main returns. A
+  # delivery started in a worktree that pruning deletes anyway must still
+  # end well: main keeps the main checkout as its directory.
+  let side = ($tmp | path join wt-side)
+  ^git -C $repo worktree add --quiet -b task-side $side main
+  "side\n" | save ($side | path join side.txt)
+  ^git -C $side add side.txt
+  ^git -C $side commit --quiet -m side
+  let side_head = (do $case side-delivery { "docs/guide.md": "# Guide\n\nSide.\n" })
+  let from_side = (with-env { PATH: $path, PRUNE_DELETES: $side } { do { cd $side; do $run [--repo $side] } })
+  $failures = ($failures | append (expect "a delivery whose starting worktree pruning deletes still ends well" [
+    $from_side.exit_code ($from_side.stderr | str contains "non-existent directory") (do $stage_of $side_head) ($side | path exists)
+  ] [0 false delivered false]))
   $failures = ($failures | append (expect "a delivery from the main checkout prunes the task's worktree last, after reporting each host" [
     $from_main.exit_code (do $stage_of $outside.head) ($report_at != null and $pruned_at != null and $report_at < $pruned_at) (if ($pruned | path exists) { open --raw $pruned | str trim } else { "" }) ($outside.wt | path exists)
   ] [0 delivered true $"($repo_top) prune --yes" false]))
@@ -338,6 +351,20 @@ def main [script: path] {
   ["#!/bin/sh" "[ \"$1\" = canary ] || exit 255"] | append (open --raw ($bin | path join ssh) | lines | skip 1) | str join "\n" | save --force ($bin | path join ssh)
   let local = (with-env { LUVUS_DELIVER_HOST: homelab } { do $canary canary-local "hosts/shared.nix" false })
   $failures = ($failures | append (expect "a delivery run on the canary asks it directly" [$local.result.exit_code ($local.result.stdout | str contains "✓ canary-first: homelab deployed")] [0 true]))
+
+  # Started in the worktree that has the delivered branch checked out, as a
+  # hand-run delivery from luvus's integration worktree is, it still prunes:
+  # that worktree is never pruned. Last, since a checked-out branch cannot
+  # be moved by the cases above.
+  do $case from-integration { "docs/guide.md": "# Guide\n\nFrom integration.\n" } | ignore
+  ^git -C $repo checkout --quiet --detach
+  let integration_wt = ($tmp | path join wt-integration)
+  ^git -C $repo worktree add --quiet $integration_wt luvus/integration
+  rm --force $pruned
+  let from_integration = (with-env { PATH: $path } { do { cd $integration_wt; do $run [--repo $integration_wt] } })
+  $failures = ($failures | append (expect "a delivery started in the integration worktree still prunes" [
+    $from_integration.exit_code ($from_integration.stdout | str contains "Left pruning for later") ($pruned | path exists)
+  ] [0 false true]))
 
   rm --recursive $tmp
   if ($failures | is-not-empty) {

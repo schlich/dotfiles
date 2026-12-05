@@ -138,7 +138,10 @@ def --wrapped luvus-json [...args: string] {
   $reply.result
 }
 
-def main [
+# --env, so the cd to the main checkout before delivering outlasts main:
+# Nushell restores a script's starting directory when main returns, and
+# pruning has deleted that worktree by then, which fails the script.
+def --env main [
   --task: string     # the board task this worktree carries, such as t33
   --gate: string     # gate command; defaults to the task's, then the repository's
   --skip-prek        # skip `prek run --all-files`
@@ -230,7 +233,8 @@ def main [
     return
   }
   # From the main checkout: once main holds this task, luvus-deliver's
-  # pruning deletes the worktree the ship started in.
+  # pruning deletes the worktree the ship started in. main is --env, so
+  # this lasts past its return.
   cd $repo
   # Again, for a resumed ship, which skipped the merge above, and for a
   # delivery from elsewhere since.
