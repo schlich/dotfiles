@@ -27,5 +27,17 @@
     maxGenerations = 3;
   };
 
+  # Disk-backed swap on the root ext4 NVMe volume, with zswap compressing
+  # pages in RAM in front of it. Keeps concurrent Nix builds and services
+  # from triggering OOM kills on homelab's 15 GiB of RAM.
+  boot.zswap.enable = true;
+
+  swapDevices = [
+    {
+      device = "/var/lib/swapfile";
+      size = 16 * 1024;
+    }
+  ];
+
   system.stateVersion = "26.05";
 }
