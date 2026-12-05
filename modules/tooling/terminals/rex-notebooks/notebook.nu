@@ -274,19 +274,18 @@ def nb-close [host: string, session: string, label: string]: nothing -> int {
     $terminals | length
 }
 
-# Stop the local forwards to LABEL on HOST: Ctrl-C lets each close its tunnel
-# block on the host before its terminal goes.
-def nb-close-forwards [host: string, label: string]: nothing -> nothing {
-    let session = (nb-session local)
-    if $session == null {
+# Stop local forward terminals: Ctrl-C lets each bridge remove its hosts-v1
+# record and each `rex forward open` close its tunnel block on the host before
+# its terminal goes.
+def nb-close-forward-blocks [session: string, forwards: table]: nothing -> nothing {
+    if ($forwards | is-empty) {
         return
     }
-    let forwards = (nb-terminals local $session | where label == $"fwd:($host):($label)")
     for forward in $forwards {
         nb-rex local send-key -s $session -b $forward.block_id ctrl+c | ignore
     }
     for forward in $forwards {
-        for _ in 1..20 {
+        for _ in 1..30 {
             if (nb-state local $session $forward.block_id) != 'running' {
                 break
             }
@@ -296,8 +295,59 @@ def nb-close-forwards [host: string, label: string]: nothing -> nothing {
     }
 }
 
+# Stop the local forwards to LABEL on HOST.
+def nb-close-forwards [host: string, label: string]: nothing -> nothing {
+    let session = (nb-session local)
+    if $session == null {
+        return
+    }
+    let forwards = (nb-terminals local $session | where label == $"fwd:($host):($label)")
+    nb-close-forward-blocks $session $forwards
+}
+
+# Ask HOST's Rex server for the live marimo hosts-v1 discovery record on URL's
+# port. Returns null if the host lacks the `marimo_host_record` action or if no
+# record appears shortly after startup (e.g. an older marimo or `--app`).
+def nb-host-record [host: string, url: string]: nothing -> any {
+    let port = (try { $url | url parse | get -o port } catch { null })
+    if $port == null {
+        return null
+    }
+    for _ in 1..15 {
+        let result = (nb-rex $host do marimo_host_record $"port=($port)" --json)
+        if $result.exit_code != 0 {
+            return null
+        }
+        let parsed = (try { $result.stdout | from json } catch { null })
+        if $parsed != null and ($parsed.found? | default false) {
+            return $parsed
+        }
+        sleep 200ms
+    }
+    null
+}
+
+# Write a private (0600) one-shot bootstrap file for notebook-bridge so the
+# host bearer token never appears in argv or terminal scrollback.
+def nb-write-host-file [record: record]: nothing -> string {
+    let runtime = ($env.XDG_RUNTIME_DIR? | default '')
+    let path = if ($runtime | is-not-empty) and ($runtime | path exists) {
+        mktemp --tmpdir-path $runtime rex-notebook-host.XXXXXX
+    } else {
+        mktemp --tmpdir rex-notebook-host.XXXXXX
+    }
+    {
+        url: $record.url
+        token: $record.token
+        name: ($record.name? | default 'marimo')
+    } | to json --raw | save --force $path
+    $path
+}
+
 # A URL here for marimo's URL on HOST: a `rex forward open` in a local
-# terminal, reused while it still reaches the same server.
+# terminal (wrapped by `notebook-bridge` for edit servers so local `hosts-v1`
+# clients discover the remote host), reused while it still reaches the same
+# server.
 def nb-forward [host: string, label: string, url: string, timeout: duration]: nothing -> string {
     let config = (nb-config)
     let session = (nb-session local --create)
@@ -314,11 +364,27 @@ def nb-forward [host: string, label: string, url: string, timeout: duration]: no
         return $live
     }
     nb-close-forwards $host $label
-    let created = (
-        nb-rex local run -s $session --label $name --keep-open --focus=false --json -- $config.rex -S ($config.hosts | get $host) forward open -s $config.session --url-only $url
+    let bridge = ($config.bridge? | default '')
+    let host_record = if ($label starts-with 'nb:') and ($bridge | is-not-empty) {
+        nb-host-record $host $url
+    } else {
+        null
+    }
+    let forward_args = [
+        $config.rex -S ($config.hosts | get $host) forward open -s $config.session --url-only $url
+    ]
+    let created = if $host_record != null {
+        let host_file = (nb-write-host-file $host_record)
+        let res = (nb-rex local run -s $session --label $name --keep-open --focus=false --json -- $bridge --host-file $host_file --host-label $host -- ...$forward_args)
+        if $res.exit_code != 0 {
+            rm --force $host_file
+        }
+        $res | nb-ok 'rex run (the forward bridge)' | from json
+    } else {
+        nb-rex local run -s $session --label $name --keep-open --focus=false --json -- ...$forward_args
         | nb-ok 'rex run (the forward)'
         | from json
-    )
+    }
     nb-wait-url local $session ($created.block_ids | first) $timeout $"the forward to ($host)" {|| $in | nb-forward-url }
 }
 
@@ -489,10 +555,8 @@ def "notebook stop" [
         # Forwards whose server is already gone.
         let local = (nb-session local)
         if $local != null {
-            nb-terminals local $local
-            | where {|terminal| $terminal.label starts-with 'fwd:' }
-            | each {|forward| nb-rex local block close -s $local $forward.block_id }
-            | ignore
+            let orphans = (nb-terminals local $local | where {|terminal| $terminal.label starts-with 'fwd:' })
+            nb-close-forward-blocks $local $orphans
         }
     } else if not ($stopped | any {|server| $server.stopped }) {
         error make {msg: $"notebook: no server for ($target) to stop"}

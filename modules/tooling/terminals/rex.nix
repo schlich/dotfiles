@@ -79,11 +79,16 @@ let
       '';
 
   # The server's init.lua, kept in the store and named by REX_CONFIG rather
-  # than linked into ~/.config/rex. It loads nurx's `nurx_pick` action, which
-  # stays idle until a Rex app connects to answer rex.ui prompts.
-  initLua = pkgs.writeText "rex-init.lua" ''
-    dofile("${inputs.nu-rex-integration}/nurx.lua")
-  '';
+  # than linked into ~/.config/rex. It loads nurx's `nurx_pick` action (which
+  # stays idle until a Rex app connects to answer rex.ui prompts) plus any
+  # extra Lua modules contributed by sibling modules (such as rex-notebooks'
+  # `marimo_host_record` action).
+  initLua = pkgs.writeText "rex-init.lua" (
+    lib.concatMapStringsSep "\n" (file: ''dofile("${file}")'') (
+      [ "${inputs.nu-rex-integration}/nurx.lua" ] ++ cfg.initLuaFiles
+    )
+    + "\n"
+  );
 in
 {
   imports = [
@@ -91,6 +96,15 @@ in
     # `notebook`: marimo notebooks in Rex terminals, here or on a host.
     ./rex-notebooks
   ];
+
+  options.dotfiles.rex.initLuaFiles = lib.mkOption {
+    type = lib.types.listOf lib.types.path;
+    default = [ ];
+    description = ''
+      Additional Lua files loaded with `dofile(...)` by Rex's generated
+      `init.lua` (`REX_CONFIG`).
+    '';
+  };
 
   options.dotfiles.rex.hosts = lib.mkOption {
     type = lib.types.attrsOf lib.types.str;
