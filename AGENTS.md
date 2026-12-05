@@ -262,7 +262,10 @@ luvus quality gate and nixbot build.
   checkout, which other sessions share.
 - A GitHub issue becomes a task with `luvus-issue N`: it assigns the issue,
   labels it `in-progress`, comments with the task, and starts an OpenCode
-  worker whose briefing points at the `jj-graph-workflow` skill. Label an
+  worker whose briefing points at the `jj-graph-workflow` skill. When a
+  queued task already covers the issue, such as one the nixpkgs-watch timer
+  queued, it names that task instead; `--task ID` attaches the issue to it,
+  and `--new` makes a separate task anyway. Label an
   issue `agent-ready` and the delivering host's `luvus-issue sync` claims it
   for the autopilot while the board has fewer than six open tasks. Its
   changes end with `Fixes #N`, so delivering them closes the issue.
