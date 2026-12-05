@@ -1,6 +1,6 @@
 # Where this repository lives on Tangled, and who owns it. Everything here
 # is public: DIDs and hostnames are published by design. The knot and
-# spindle modules (modules/nixos/builds/forge/tangled.nix) assert that the
+# spindle modules (modules/nixos/builds/tangled.nix) assert that the
 # hostnames match homelab's tailnet names; luvus-deliver, the switch units,
 # and the workflow-status plugin read the rest. docs/delivery/tangled.md says
 # how each was created.
@@ -21,14 +21,10 @@ rec {
     sshPort = 2223;
   };
 
-  # The spindle answers on homelab's own name, through Tailscale Serve on
-  # 8443 while nixbot's public Funnel still holds 443 (it gates deliveries
-  # until the spindle's gate is live). Move it back to 443 when nixbot goes:
-  # Tangled registers a spindle by hostname alone.
+  # The spindle answers on homelab's own name, through Tailscale Serve on 443.
   spindle = {
     host = "homelab.tail338351.ts.net";
-    port = 8443;
-    url = "https://${spindle.host}:${toString spindle.port}";
+    url = "https://${spindle.host}";
   };
 
   # The dotfiles repository: its DID names it in the spindle's API, and its

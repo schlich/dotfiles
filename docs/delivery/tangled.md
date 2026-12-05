@@ -9,7 +9,7 @@ of `main`; nothing builds, gates, or merges there.
 `hosts/homelab/tangled.nix` names everything else reads: the owning account
 (`schlich.tngl.sh`, `did:plc:cnyy2sz5ddr4gls245vjgbrd`), the repository's DID,
 the knot's and spindle's hostnames, the clone URLs, and the gate's name.
-`modules/nixos/builds/forge/tangled.nix` runs both services.
+`modules/nixos/builds/tangled.nix` runs both services.
 
 | What                | Where                                                                             |
 | ------------------- | --------------------------------------------------------------------------------- |

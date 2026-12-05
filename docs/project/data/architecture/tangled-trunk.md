@@ -9,7 +9,7 @@ sources:
   resource: hosts/homelab/tangled.nix
   title: The owner, repository, knot, and spindle identities
 - id: tangled-module
-  resource: modules/nixos/builds/forge/tangled.nix
+  resource: modules/nixos/builds/tangled.nix
   title: The knot and spindle on homelab
 - id: gate
   resource: .tangled/workflows/gate.yml

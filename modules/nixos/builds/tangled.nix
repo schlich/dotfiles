@@ -14,8 +14,8 @@
 }:
 
 let
-  tangled = import ../../../../hosts/homelab/tangled.nix;
-  cache = import ../../../../hosts/homelab/cache.nix;
+  tangled = import ../../../hosts/homelab/tangled.nix;
+  cache = import ../../../hosts/homelab/cache.nix;
   system = pkgs.stdenv.hostPlatform.system;
 
   # ── Knot ──────────────────────────────────────────────────────────────
@@ -76,7 +76,7 @@ in
   imports = [
     inputs.tangled.nixosModules.knot-rs
     inputs.tangled.nixosModules.spindle
-    ../../fleet/tailscale-https.nix
+    ../fleet/tailscale-https.nix
   ];
 
   assertions = [
@@ -291,11 +291,10 @@ in
   };
 
   # Serve, not Funnel: only tailnet devices (including the knot and
-  # luvus-deliver) reach ${tangled.spindle.url}. Clear any leftover Funnel
-  # rule on its port before publishing privately; nixbot's Funnel keeps 443
-  # until the spindle's gate replaces it (hosts/homelab/tangled.nix).
+  # luvus-deliver) reach https://${tangled.spindle.host}. Clear any leftover
+  # Funnel rule on 443 from nixbot before publishing privately.
   dotfiles.tailscale.https.spindle = {
-    inherit (tangled.spindle) port;
+    port = 443;
     funnel = false;
   };
   systemd.services.spindle-serve = {

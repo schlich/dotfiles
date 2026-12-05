@@ -40,7 +40,7 @@ wrapWithConfig {
         IdentitiesOnly yes
         ForwardAgent yes
 
-      # The Tangled knot that holds dotfiles (modules/nixos/builds/forge/tangled.nix):
+      # The Tangled knot that holds dotfiles (modules/nixos/builds/tangled.nix):
       # git over ssh on its own tailnet node and port. The knot checks the
       # key against those published on the owner's Tangled account.
       Host ${tangled.knot.node} ${tangled.knot.host}

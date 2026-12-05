@@ -20,7 +20,6 @@
     system.inputs.den.inputs.nix-effects.inputs.nixpkgs.follows = "system/nixpkgs";
     builds.inputs.iets.inputs.nixpkgs.follows = "system/nixpkgs";
     builds.inputs.nix-grpc-store.inputs.nixpkgs.follows = "system/nixpkgs";
-    builds.inputs.nixbot.inputs.nixpkgs.follows = "system/nixpkgs";
     desktop.inputs.niri.inputs.nixpkgs.follows = "system/nixpkgs";
     desktop.inputs.noc-minimizer.inputs.nixpkgs.follows = "system/nixpkgs";
     desktop.inputs.dicta.inputs.nixpkgs.follows = "system/nixpkgs";
@@ -254,44 +253,6 @@
       denAsusPrimary = denAsusHome.extendModules {
         modules = [ { dotfiles.alternates = false; } ];
       };
-      # homelab with nixbot running, before nixbot-register names the GitHub
-      # App and encrypts its secrets; the IDs and secrets are placeholders
-      # until it does.
-      nixbotHomelabEvaluationCheck = pkgs.writeText "nixbot-homelab-evaluation" (
-        builtins.unsafeDiscardStringContext "${
-          (denFlake.nixosConfigurations.homelab.extendModules {
-            modules = [
-              {
-                services.nixbot = {
-                  enable = lib.mkForce true;
-                  github = {
-                    appId = lib.mkDefault 0;
-                    oauthId = lib.mkDefault "placeholder";
-                  };
-                };
-                age.secrets =
-                  lib.genAttrs
-                    [
-                      "nixbot-github-app"
-                      "nixbot-github-webhook-secret"
-                      "nixbot-github-oauth-secret"
-                    ]
-                    (name: {
-                      file = lib.mkForce (builtins.toFile "${name}.age" "");
-                    });
-              }
-            ];
-          }).config.system.build.toplevel.drvPath
-        }\n"
-      );
-      # What nixbot-register registers and writes, from homelab's
-      # modules/nixos/builds/forge/nixbot.nix: the GitHub App manifest, the topic nixbot
-      # imports, and where the App's IDs and secrets go.
-      nixbotRegistration = denFlake.nixosConfigurations.homelab.config.dotfiles.nixbot.registration;
-      nixbotRegister = import ./tools/nixbot-register {
-        inherit pkgs;
-        registration = nixbotRegistration;
-      };
       # homelab with the marimohub aspect, before the host includes it. The
       # login domain is a placeholder until the hub is enabled there.
       marimohubHomelabEvaluationCheck = pkgs.writeText "marimohub-homelab-evaluation" (
@@ -454,7 +415,6 @@
         inherit (jjGraph) jj-shape;
         xr-workbench = xrWorkbench;
         quota-advisor = quotaAdvisor;
-        nixbot-register = nixbotRegister;
         inherit marimohub;
         workbench = workbench.cli;
         # A Rust build this flake owns, with a `timings` output holding
@@ -541,10 +501,6 @@
         quota-advisor = {
           type = "app";
           program = "${quotaAdvisor}/bin/quota-advisor";
-        };
-        nixbot-register = {
-          type = "app";
-          program = "${nixbotRegister}/bin/nixbot-register";
         };
         workbench = {
           type = "app";
@@ -690,20 +646,6 @@
               mkdir -p "$HOME"
               LUVUS_DELIVER_GATE=${(import ./hosts/homelab/tangled.nix).gateWorkflow} \
                 ${pkgs.nushell}/bin/nu --no-config-file ${./tools/luvus-deliver.nu} gate-guarantees ${./.tangled/workflows}
-              touch "$out"
-            '';
-        # nixbot's App manifest asks GitHub for exactly the permissions and
-        # events docs/delivery/nixbot.md says nixbot needs, and nixbot-register builds.
-        nixbot-app-manifest =
-          pkgs.runCommand "nixbot-app-manifest-check"
-            {
-              nativeBuildInputs = [ pkgs.nushell ];
-            }
-            ''
-              export HOME="$TMPDIR/home"
-              mkdir -p "$HOME"
-              ${pkgs.nushell}/bin/nu --no-config-file ${./tests/nixbot-manifest.nu} ${./docs/delivery/nixbot.md} ${nixbotRegistration}
-              test -x ${nixbotRegister}/bin/nixbot-register
               touch "$out"
             '';
         niri-config =
@@ -1142,7 +1084,6 @@
           inherit (jjGraph) jj-shape-model-exhaustive;
           deploy-revert = import ./tests/deploy-revert.nix { inherit pkgs; };
           marimohub-homelab-evaluation = marimohubHomelabEvaluationCheck;
-          nixbot-homelab-evaluation = nixbotHomelabEvaluationCheck;
           discord-digest-homelab-evaluation = discordDigestHomelabEvaluationCheck;
           # asus's system and full home also gate a landing, through
           # gateChecks.

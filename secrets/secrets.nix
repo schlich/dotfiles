@@ -6,20 +6,6 @@ let
   homelab = (import ../hosts/homelab/builder.nix).hostKey;
 in
 {
-  # nixbot's GitHub App, which nixbot-register writes (docs/delivery/nixbot.md).
-  "nixbot/github-app.pem.age".publicKeys = [
-    admin
-    homelab
-  ];
-  "nixbot/github-webhook-secret.age".publicKeys = [
-    admin
-    homelab
-  ];
-  "nixbot/github-oauth-secret.age".publicKeys = [
-    admin
-    homelab
-  ];
-
   # discord-digest's DISCORD_TOKEN= and ANTHROPIC_API_KEY= lines
   # (modules/nixos/homelab/discord-digest.nix).
   "discord-digest/env.age".publicKeys = [

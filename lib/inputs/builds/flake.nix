@@ -9,9 +9,6 @@
     # Tangled's knot (the forge that holds this repository) and spindle (its
     # CI), both run on homelab (docs/delivery/tangled.md).
     tangled.url = "git+https://tangled.org/@tangled.org/core";
-    # nixbot builds gateChecks for luvus-deliver until the spindle's gate is
-    # live (docs/delivery/nixbot.md, docs/delivery/tangled.md).
-    nixbot.url = "github:Mic92/nixbot";
     # Local binary-cache routing proxy (EMA latency + SQLite route cache).
     ncro.url = "github:manic-systems/ncro";
     gen-inspect.url = "github:sini/gen-inspect";

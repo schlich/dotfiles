@@ -162,9 +162,8 @@ let
           spindleDev = true;
           spindleClosed = true;
           spindleIdResolverDev = "1";
-          # 8443 while nixbot's Funnel holds 443 (hosts/homelab/tangled.nix).
           claim = {
-            port = 8443;
+            port = 443;
             funnel = false;
           };
           serveUnits = {

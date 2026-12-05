@@ -12,7 +12,7 @@ sources:
   resource: secrets/secrets.nix
   title: Each encrypted file's recipients
 - id: nixbot
-  resource: modules/nixos/builds/forge/nixbot.nix
+  resource: modules/nixos/builds/nixbot.nix
   title: nixbot's App manifest and the secrets it decrypts
 ---
 
