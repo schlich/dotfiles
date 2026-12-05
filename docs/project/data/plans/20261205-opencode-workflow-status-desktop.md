@@ -4,7 +4,7 @@ description: Give the workflow-status plugin a desktop part, with a server part 
 created: 2026-12-05
 generated:
   by: claude-code/opus-5
-  at: 2026-12-05T06:20:00Z
+  at: 2026-12-05T06:35:00Z
 sources:
 - id: gui-api
   resource: https://opencode.ai/docs/build/plugins/gui
@@ -112,7 +112,13 @@ move the TUI onto the RPC as well.
 `plugins/workflow-status/README.md`
 
 - [x] Build the plugin with `buildNpmPackage`: tsc, the tests, then Vite.
-- [ ] Pass the gate, deliver, and switch asus.
+- [x] Pass the gate, deliver, and switch asus: delivered as `901cfc6b`, home
+  generation 132.
+- [x] Answer `state` as plain JSON. A private `opencode serve` showed the
+  delivered server part failing OpenCode's output check
+  (`rpc.invalid_output`, "Expected JSON value"): the collectors leave fields
+  `undefined`, which the stand-in harness had let through. Checked against a
+  private server before delivering the fix.
 - [ ] Open the desktop app on a session in this repository: the pill shows, and
   the Workflow tab lists every section; the TUI's sidebar and panel still
   update.
@@ -127,8 +133,12 @@ parts, views, keys, and sources.
 - `nix build path:.#homeConfigurations."schlich@asus".config.dotfiles.tooling.checks.opencode-workflow-status`
   builds the package (tsc, the tests in `shared/`, and the Vite bundle) and
   transpiles the TUI part.
-- After activation, `opencode api get /api/plugin` lists
-  `dotfiles.workflow-status` with its server, TUI, RPC, and GUI features.
+- After activation and a reload (`/reload`), `opencode api get /api/plugin`
+  lists `dotfiles.workflow-status` with its server, TUI, and GUI features. A
+  running service keeps the plugins it loaded until then.
+- Without touching the service, a private `opencode serve` loads the installed
+  plugin fresh: `POST /api/rpc/workflow-status/state` with
+  `location[directory]` set answers the directory's snapshot.
 
 ## Out of scope
 
@@ -143,8 +153,8 @@ parts, views, keys, and sources.
 Verified anchor points (line numbers as of 2026-12-05):
 
 - `plugins/workflow-status/shared/rpc.ts:56` — `WorkflowStatus`, the RPC
-- `plugins/workflow-status/index.ts:32` — `Plugin.define`, the server part
-- `plugins/workflow-status/index.ts:91` — `attach`, a location's watch
+- `plugins/workflow-status/index.ts:41` — `Plugin.define`, the server part
+- `plugins/workflow-status/index.ts:100` — `attach`, a location's watch
 - `plugins/workflow-status/collect.ts:200` — `cell`, a published value
 - `plugins/workflow-status/collect.ts:1138` — `hubs`, the per-process registry
 - `plugins/workflow-status/shared/client.ts:70` — `createWorkflowClient`
