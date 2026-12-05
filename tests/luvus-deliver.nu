@@ -238,11 +238,14 @@ def main [script: path] {
     "esac"
   ] | str join "\n" | save ($bin | path join gh)
   ^chmod +x ($bin | path join gh)
-  # A honeycomb stub records what the delivery asks it to prune, and where.
+  # A honeycomb stub records what the delivery asks it to prune, and where,
+  # and deletes PRUNE_DELETES, as pruning deletes a delivered task's worktree.
   let pruned = ($tmp | path join pruned)
   [
     "#!/bin/sh"
     $"echo \"$PWD $*\" > '($pruned)'"
+    "[ -n \"$PRUNE_DELETES\" ] && rm -rf \"$PRUNE_DELETES\""
+    "echo 'stub: pruned'"
   ] | str join "\n" | save ($bin | path join honeycomb)
   ^chmod +x ($bin | path join honeycomb)
   let shipped = (do $case shipped { "docs/guide.md": "# Guide\n\nShipped.\n" })
@@ -276,6 +279,32 @@ def main [script: path] {
     homelab: { system: { generation: 9, path: "/nix/store/xyz9-nixos-system-homelab-26.11-hhh2", staged: false } }
   } | to json | save $home_behind
   $failures = ($failures | append (expect "a standalone home behind main needs the same command" (do $steps $home_behind | get 0) { host: asus, state: behind, needs: [home], command: "system-switch asus --with-home" }))
+
+  # Pruning runs last and never from under the delivery. A task worktree on
+  # the delivered commit is what pruning deletes; on 2026-12-04 it was the
+  # delivery's own working directory, and every step after it failed.
+  let repo_top = (^git -C $repo rev-parse --show-toplevel | str trim)
+  let task_worktree = {|name: string|
+    let head = (do $case $name { "docs/guide.md": $"# Guide\n\n($name)\n" })
+    let wt = ($tmp | path join $"wt-($name)")
+    ^git -C $repo worktree add --quiet -b $"task-($name)" $wt $head
+    rm --force $pruned
+    { head: $head, wt: $wt }
+  }
+  let stage_of = {|head: string| open --raw $ledger | lines | each { from json } | where head == $head | last | get stage }
+  let inside = (do $task_worktree from-task)
+  let in_task = (with-env { PATH: $path, PRUNE_DELETES: $inside.wt } { do { cd $inside.wt; do $run [--repo $inside.wt] } })
+  $failures = ($failures | append (expect "a delivery started in a worktree main holds keeps it and leaves pruning for later" [
+    $in_task.exit_code ($in_task.stdout | str contains "Left pruning for later") ($inside.wt | path exists) ($pruned | path exists) (do $stage_of $inside.head) (^git -C $origin rev-parse main | str trim)
+  ] [0 true true false delivered $inside.head]))
+  let outside = (do $task_worktree from-main)
+  let from_main = (with-env { PATH: $path, PRUNE_DELETES: $outside.wt } { do { cd $repo; do $run [--repo $outside.wt] } })
+  let printed = ($from_main.stdout | lines | enumerate)
+  let report_at = ($printed | where {|l| $l.item | str starts-with "What each host needs" } | get -o 0.index)
+  let pruned_at = ($printed | where {|l| $l.item | str contains "stub: pruned" } | get -o 0.index)
+  $failures = ($failures | append (expect "a delivery from the main checkout prunes the task's worktree last, after reporting each host" [
+    $from_main.exit_code (do $stage_of $outside.head) ($report_at != null and $pruned_at != null and $report_at < $pruned_at) (if ($pruned | path exists) { open --raw $pruned | str trim } else { "" }) ($outside.wt | path exists)
+  ] [0 delivered true $"($repo_top) prune --yes" false]))
 
   # canary-first: once main moves, the delivery waits for the canary, which
   # an ssh stub answers from CANARY_REVERTED and CANARY_RAN.

@@ -229,6 +229,9 @@ def main [
     print "No autopilot delivers here, so the merge waits in this host's luvus/integration until `luvus-deliver` runs."
     return
   }
+  # From the main checkout: once main holds this task, luvus-deliver's
+  # pruning deletes the worktree the ship started in.
+  cd $repo
   # Again, for a resumed ship, which skipped the merge above, and for a
   # delivery from elsewhere since.
   bring-in-main $repo $base
