@@ -111,7 +111,7 @@
 - Avoid hostname conditionals. Add a typed profile field and a reusable aspect when a capability is genuinely shared.
 - The `master` aspect resolves host facts into behavior. Prefer extending a focused aspect over expanding a catch-all module.
 - Inspect the pinned Den API before using schema, aspect, policy, or output features: read it with the Nix MCP server's `flake-inputs` action (`type: ls` or `read`, `query: "den:PATH"`), which resolves the revision in `flake.lock`.
-- Every declared host must evaluate. A host whose `policy.criticality` is `disposable` evaluates in `remoteChecks`, which GitHub Actions reports without blocking a landing, as do previews of a host with modules it has not adopted yet; every other host gates it through `checks`. Keep policy and aspect metadata machine-readable so affected hosts, risk, checks, and reviewer domains can be identified.
+- Every declared host must evaluate. A host whose `policy.criticality` is `disposable` evaluates in `remoteChecks`, which the spindle's nightly `remote-checks` workflow reports without blocking a landing, as do previews of a host with modules it has not adopted yet; every other host gates it through `checks`. Keep policy and aspect metadata machine-readable so affected hosts, risk, checks, and reviewer domains can be identified.
 - Do not silently alter boot, storage, filesystem, encryption, swap, or security configuration. These are high-risk changes and generated hardware files remain host-local.
 - Never put plaintext secrets in the repository or Nix store. Preserve encrypted inputs and recovery paths.
 - Switch the current system only through `system-switch` from delivered `main`: after a delivery as "Applying configuration" describes, or when the user asks. Never use `nixos-rebuild test` or another activation outside it. The canary's own deployment timer (`policy.autoDeploy`) switches homelab on its own, and enabling it for another host is a policy change for the user to request.
@@ -121,8 +121,8 @@ Repository checks are `nix fmt` and `nix flake check --no-build path:.`. The
 flake checks evaluate the workstation and headless systems, and `remoteChecks`
 build them, so build either only when explicitly requested because they are
 expensive; `nix-fast-build --skip-cached --flake path:.#checks.x86_64-linux`
-runs the same set as nix-ci, and `path:.#gateChecks.x86_64-linux` the set the
-luvus quality gate and nixbot build.
+runs the flake checks, and `path:.#gateChecks.x86_64-linux` the set the luvus
+quality gate and the spindle's `gate` workflow build.
 `nixos-rebuild switch` is never an agent validation step.
 
 ### Workarounds for nixpkgs
@@ -164,7 +164,7 @@ luvus quality gate and nixbot build.
 - When Nix configuration edits are ready to apply, identify whether they affect
   the NixOS system, Home Manager, or both. Apply only changes delivered to
   `main`; others cannot be switched to.
-- `system-switch` applies GitHub's `main` without sudo through the
+- `system-switch` applies the knot's `main` without sudo through the
   `nixos-switch-main` unit, which polkit lets the user start, and prints the
   switch's output and any failed units. `system-switch HOST` names the host
   it switches and works from any host: elsewhere it runs the switch on HOST
@@ -260,15 +260,17 @@ luvus quality gate and nixbot build.
   (`luvus-tID`), with the branch as a bookmark. Work only in the worktree
   your task owns; never make a task's edits in the `~/Nix/dotfiles` main
   checkout, which other sessions share.
-- A GitHub issue becomes a task with `luvus-issue N`: it assigns the issue,
-  labels it `in-progress`, comments with the task, and starts an OpenCode
-  worker whose briefing points at the `jj-graph-workflow` skill. When a
-  queued task already covers the issue, such as one the nixpkgs-watch timer
-  queued, it names that task instead; `--task ID` attaches the issue to it,
-  and `--new` makes a separate task anyway. Label an
-  issue `agent-ready` and the delivering host's `luvus-issue sync` claims it
-  for the autopilot while the board has fewer than six open tasks. Its
-  changes end with `Fixes #N`, so delivering them closes the issue.
+- A Tangled issue becomes a task with `luvus-issue RKEY` (the issue's
+  record key, the last segment of its URL, or the URL itself): it reads the
+  issue from the knot, records the claim in a local ledger, and starts an
+  OpenCode worker whose briefing points at the `jj-graph-workflow` skill.
+  When a queued task already covers the issue, such as one the
+  nixpkgs-watch timer queued, it names that task instead; `--task ID`
+  attaches the issue to it, and `--new` makes a separate task anyway. Label
+  an issue `agent-ready` and the delivering host's `luvus-issue sync`
+  claims it for the autopilot while the board has fewer than six open
+  tasks. Nothing is written back to Tangled: its changes end with
+  `Refs: URL`, and the owner closes the issue once they are delivered.
 - A task's workspace starts on `luvus/integration` when that holds
   `trunk()` (`main@origin`), so it sees the tasks merged before it, and
   otherwise on `trunk()`, as of the last fetch. Before the first edit, run
@@ -332,11 +334,12 @@ luvus quality gate and nixbot build.
 - `luvus-deliver` delivers `luvus/integration` to `main`. It first works
   out the delivery's risk, which `luvus-deliver risk` previews: from Den,
   which hosts each changed file reaches, and from the paths it changes.
-  Then it pushes the branch, waits for nixbot's `nixbot/nix-eval` and
-  `nixbot/nix-build` on that exact commit, and fast-forwards `main` to it.
-  The `main-checks` ruleset admits only a commit with both passed, reported
-  by nixbot's own App, and GitHub refuses a push that is not a fast-forward.
-  It waits for homelab to build, so run it as a `job-log` job, which runs
+  Then it pushes the branch to the knot, waits for the spindle's `gate`
+  workflow to succeed on that exact commit, fast-forwards `main` to it, and
+  pushes `main` to the GitHub mirror. Tangled has no branch protection, so
+  `luvus-deliver` is what guards `main`: never push `main` by hand, never
+  force-push to the knot, and never merge a pull request on tangled.org
+  (`docs/delivery/tangled.md`). It waits for homelab to build, so run it as a `job-log` job, which runs
   in a Rex terminal and survives a harness restart as long as its closure
   names no session variable (`job-log LOG --cwd DIR { luvus-deliver }`;
   the result's `mode` is `rex`). When
@@ -375,12 +378,13 @@ luvus quality gate and nixbot build.
 - A user request to publish or deliver authorizes the whole path: gate,
   merge, `luvus-deliver`, and the switch "Applying configuration" describes.
   A high-risk delivery never waits for the owner. It changes `secrets/`,
-  `hosts/`, the rulesets, or the classifier itself, reaches several hosts
+  `hosts/`, the spindle's workflows, or the classifier itself, reaches several hosts
   through configuration `den/model/policy.nix` rates high or critical, or
   reaches hosts that cannot be worked out. Its verdict names the mitigations
   that run in its place. Before the push: `secret-recipients` (every age file
-  is declared and encrypted to exactly its declared keys), `ruleset-guarantees`
-  (`main-checks` still guards `main`), `boot-rollback` (a changed host's
+  is declared and encrypted to exactly its declared keys), `gate-guarantees`
+  (the `gate` workflow still runs on every push of `luvus/integration` and
+  builds `gateChecks`), `boot-rollback` (a changed host's
   boot menu keeps earlier generations), and `classifier-stricter` (the
   changed classifier judges the delivery too). After `main` moves:
   `canary-first`, which waits until homelab has staged the commit and made
@@ -403,26 +407,29 @@ luvus quality gate and nixbot build.
   in the same turn: in the Claude desktop app, end the turn with the
   wrap-up's `archive` action as the first button; elsewhere, say in one line
   that the session can be archived. Archive only on the user's click or yes.
-- GitHub (`origin`) hosts `main`, `luvus/integration`, and any branch pushed
-  for review. Open a pull request from a task branch when the user wants
-  review, but deliver through `luvus-deliver`, never GitHub's merge button.
-- nixbot on homelab is the gating CI (`docs/delivery/nixbot.md`): it builds
-  `gateChecks.x86_64-linux` for `main`, every `luvus/*` branch
-  (`nixbot.toml`), and pull requests, in homelab's warm store, which
-  homelab's cache serves to asus.
-- GitHub Actions (`.github/workflows/nix-ci.yml`) also runs on a push of
-  `main` or a `luvus/**` branch, or a pull request, but gates nothing. It
-  builds every attribute of `checks.x86_64-linux`, skipping cached outputs; a
-  push to `main` skips them, since that commit passed on `luvus/integration`.
-  The headless system, the desktop system, and the desktop's primary home
-  are `remoteChecks`, which it builds after each push without blocking
-  delivery. asus's system and full home gate delivery through `gateChecks`
-  instead: a closure that fails to build stops at the gate rather than at
-  the switch, and the switch after a delivery finds it already built. Add a
-  check by adding a flake check.
+- The Tangled knot on homelab (`origin`, `docs/delivery/tangled.md`) hosts
+  `main`, `luvus/integration`, and any branch pushed for review; its
+  repository is `schlich.tngl.sh/dotfiles` on tangled.org, and
+  `hosts/homelab/tangled.nix` names its URLs and DIDs. Open a pull request
+  on tangled.org from a task branch when the user wants review, but deliver
+  through `luvus-deliver`, never Tangled's merge button. GitHub
+  (`github` remote) is a read-only mirror of `main` that `luvus-deliver`
+  pushes; nothing builds, gates, or merges there.
+- The Tangled spindle on homelab is the gating CI. Its `gate` workflow
+  (`.tangled/workflows/gate.yml`) builds `gateChecks.x86_64-linux` on every
+  push of a `luvus/*` branch and on pull requests, in a microVM that reads
+  homelab's cache and imports what it builds into homelab's store, which
+  homelab's cache serves to asus. `checkmate.yml` checks formatting beside
+  it, and `remote-checks.yml` builds `remoteChecks` (the headless system,
+  the desktop system, the desktop's primary home, disposable hosts) nightly;
+  both report and gate nothing. asus's system and full home gate delivery
+  through `gateChecks`: a closure that fails to build stops at the gate
+  rather than at the switch, and the switch after a delivery finds it
+  already built. Add a check by adding a flake check. Follow runs on the
+  repository's Pipelines page on tangled.org.
 - Dagger (`docs/delivery/dagger.md`) runs the same `checks.x86_64-linux` in
-  containers with a cache keyed by content: `dagger check` locally, and Dagger
-  Cloud Checks after each push. Like nix-ci, it reports and gates nothing.
+  containers with a cache keyed by content, with `dagger check`, locally or
+  on Dagger's Cloud Engines. It reports and gates nothing.
 
 ### Continuous integration and merge-conflict policy
 
@@ -430,8 +437,8 @@ Keep active work continuously integrated: start each task from
 `trunk()` or `luvus/integration`, rebase a long-running task onto
 `trunk()` (`jj rebase -b @ -d 'trunk()'`) when it falls behind or
 conflicts, and never let two concurrent actors share one worktree. luvus's merge gate integrates finished tasks one at a time in its
-own worktree, and `luvus-deliver` moves `main` only to a commit nixbot
-passed.
+own worktree, and `luvus-deliver` moves `main` only to a commit the
+spindle's gate passed.
 
 Resolve merge conflicts automatically when the intended result is clear,
 preserving the changes from both sides. When `luvus task merge` reports a

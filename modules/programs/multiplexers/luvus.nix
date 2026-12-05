@@ -181,8 +181,10 @@ let
       (builtins.readFile ../../../tools/luvus-ship.nu)
   );
 
-  # A GitHub issue as a luvus task, claimed on GitHub and worked with
-  # jj-graph's workflow (tools/luvus-issue.nu).
+  # A Tangled issue of this repository as a luvus task, read from the
+  # repository's records on its knot and worked with jj-graph's workflow
+  # (tools/luvus-issue.nu).
+  tangled = import ../../../hosts/homelab/tangled.nix;
   luvusIssue = pkgs.writeNuScriptBin "luvus-issue" (
     builtins.replaceStrings
       [
@@ -190,12 +192,18 @@ let
         "@taskStart@"
         "@gate@"
         "@agent@"
+        "@knot@"
+        "@repoDid@"
+        "@web@"
       ]
       [
         (lib.getExe luvus)
         "${luvusTaskStart}/bin/luvus-task-start"
         defaultGate
         cfg.issues.agent
+        tangled.knot.host
+        tangled.repo.did
+        tangled.repo.web
       ]
       (builtins.readFile ../../../tools/luvus-issue.nu)
   );
@@ -348,14 +356,15 @@ in
     };
     sync = {
       enable = lib.mkEnableOption ''
-        claiming the open GitHub issues of `repository` labelled agent-ready
-        as luvus tasks every `interval` (`luvus-issue sync`), for the
-        autopilot to start. Enable it on one host, beside the autopilot'';
+        claiming the open Tangled issues of the dotfiles repository
+        (hosts/homelab/tangled.nix) labelled agent-ready as luvus tasks
+        every `interval` (`luvus-issue sync`), for the autopilot to start.
+        Enable it on one host, beside the autopilot'';
       repository = lib.mkOption {
         type = lib.types.str;
         default = config.dotfiles.paths.dotfiles;
         defaultText = lib.literalExpression "config.dotfiles.paths.dotfiles";
-        description = "The checkout whose GitHub repository's issues are claimed.";
+        description = "The checkout whose luvus workspace takes the tasks made from the claimed issues.";
       };
       interval = lib.mkOption {
         type = lib.types.str;
@@ -594,9 +603,9 @@ in
 
       # One delivery at a time: the autopilot starts this unit, and systemd
       # never runs a second copy beside a running one. luvus-deliver waits up
-      # to two hours for nixbot and the canary, so the unit has no start
-      # timeout. Its output is in the journal and in the log file each run
-      # names under ~/.local/state/luvus-autopilot/logs/.
+      # to two hours for the spindle's gate and the canary, so the unit has no
+      # start timeout. Its output is in the journal and in the log file each
+      # run names under ~/.local/state/luvus-autopilot/logs/.
       systemd.user.services.luvus-autodeliver = lib.mkIf deliverEnabled {
         Unit = {
           Description = "Deliver luvus/integration to main";
@@ -605,8 +614,9 @@ in
         Service = {
           Type = "exec";
           ExecStart = "${autopilotExe} deliver";
-          # luvus-deliver pushes through gh's credential helper, asks nixbot's
-          # check runs with gh, and reaches canaries over ssh.
+          # luvus-deliver pushes to the knot and reaches canaries over ssh with
+          # the agent's key, asks the spindle over HTTPS, and mirrors main to
+          # GitHub through gh's credential helper.
           Environment = [
             "PATH=${
               lib.makeBinPath [
@@ -627,24 +637,26 @@ in
         }
       ];
 
-      # Issues labelled agent-ready become tasks marked for the autopilot,
-      # which starts them with the agent their note names. Each look claims
-      # at most what keeps the board at six open tasks.
+      # Tangled issues labelled agent-ready become tasks marked for the
+      # autopilot, which starts them with the agent their note names. Each
+      # look claims at most what keeps the board at six open tasks. The
+      # issues are public records read over HTTPS from the knot, so no
+      # login is needed; nothing is written back to Tangled, and a ledger
+      # under $XDG_STATE_HOME/luvus-issue keeps each issue claimed once.
       systemd.user.services.luvus-issue-sync = lib.mkIf cfg.issues.sync.enable {
         Unit = {
-          Description = "Claim GitHub issues labelled agent-ready as luvus tasks";
+          Description = "Claim Tangled issues labelled agent-ready as luvus tasks";
           After = [ "luvus.service" ];
         };
         Service = {
           Type = "oneshot";
           WorkingDirectory = cfg.issues.sync.repository;
           ExecStart = "${luvusIssue}/bin/luvus-issue sync";
-          # gh reads and claims the issues with the user's own login.
-          Environment = [ "PATH=${lib.makeBinPath [ pkgs.gh ]}:${autopilotPath}" ];
+          Environment = [ "PATH=${autopilotPath}" ];
         };
       };
       systemd.user.timers.luvus-issue-sync = lib.mkIf cfg.issues.sync.enable {
-        Unit.Description = "Look for GitHub issues labelled agent-ready";
+        Unit.Description = "Look for Tangled issues labelled agent-ready";
         Timer = {
           OnBootSec = "5min";
           OnUnitInactiveSec = cfg.issues.sync.interval;

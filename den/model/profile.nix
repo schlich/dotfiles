@@ -44,10 +44,6 @@ let
   # for the same reason as flagAspects.
   serviceAspects = [
     {
-      service = "jjCiWebhook";
-      aspect = "jj-ci-webhook";
-    }
-    {
       service = "nixObservability";
       aspect = "nix-observability";
     }

@@ -10,11 +10,13 @@ let
   unit = "nixos-switch-main";
   stateDir = "/var/lib/${unit}";
   host = config.networking.hostName;
-  # Only `luvus-deliver` moves main, once nixbot's checks pass on that exact
-  # commit, so this never applies a working copy or an unchecked change. The
-  # staged switch in deploy/switch.nu catches what those checks cannot see
-  # on a running host.
-  repo = "https://github.com/schlich/dotfiles";
+  # Only `luvus-deliver` moves main, once the spindle's gate passes on that
+  # exact commit, so this never applies a working copy or an unchecked
+  # change. The staged switch in deploy/switch.nu catches what those checks
+  # cannot see on a running host. Every host reads main from homelab's knot
+  # over its public HTTPS clone URL (hosts/homelab/tangled.nix); revisions
+  # are keyed by commit, the same on the GitHub mirror.
+  repo = (import ../../../hosts/homelab/tangled.nix).repo.https;
   wrapWithConfig = import ../../../lib/wrap-with-config.nix { inherit lib pkgs; };
 
   probeType = lib.types.submodule {

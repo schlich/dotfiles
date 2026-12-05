@@ -4,7 +4,6 @@
 
 {
   imports = [
-    ./nix/ci-trace.nix
     ./nix/nix.nix
     ./nix/nixpkgs-watch.nix
     ./session/paths.nix

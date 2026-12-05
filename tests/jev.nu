@@ -207,6 +207,24 @@ def main [script: path, questions: path] {
     $failures = ($failures | append (expect "credential lines are withheld from distill requests" ($distill_sent | to json | str contains "_secret") false))
     $failures = ($failures | append (expect "distill asks the distill questions" ($distill_sent.0.body.questions | columns | sort) [durable kind]))
 
+    # A Tangled origin: open pull requests are the repository's open tickets
+    # with a targetBranch, read from a listRecords fixture instead of the knot.
+    let tickets = ($tmp | path join tickets.json)
+    let ticket = {|rkey, state, branch|
+        let value = { title: { text: $rkey }, state: $state, createdAt: "2026-12-01T00:00:00Z" }
+        { uri: $"at://did:plc:repoxyz/org.tangled.track.ticket/($rkey)", cid: "bafy", value: (if $branch { $value | insert targetBranch main } else { $value }) }
+    }
+    { records: [
+        (do $ticket "3lzq4w5qk2c2a" open true)
+        (do $ticket "3lzq4w5qk2c2b" closed true)
+        (do $ticket "3lzq4w5qk2c2c" open false)
+    ] } | to json | save $tickets
+    let pulls = {|url| with-env { JEV_TANGLED_TICKETS: $tickets } { ^$nu.current-exe --no-config-file $script open-pulls $url --cwd $tmp | complete | get stdout | from json } }
+    $failures = ($failures | append (expect "a knot origin by repository DID is Tangled, with its open pulls" (do $pulls "https://knot.example/did:plc:repoxyz") { forge: tangled, knot: knot.example, repo: "did:plc:repoxyz", open: ["3lzq4w5qk2c2a"] }))
+    $failures = ($failures | append (expect "a knot origin by owner and name is Tangled" (do $pulls "ssh://git@knot.example:2223/did:plc:owner/proj" | select forge knot owner name) { forge: tangled, knot: knot.example, owner: "did:plc:owner", name: proj }))
+    $failures = ($failures | append (expect "a tangled.org origin is Tangled without a knot" (do $pulls "git@tangled.org:alice.example/proj" | get forge) tangled))
+    $failures = ($failures | append (expect "a GitHub origin stays GitHub" (do $pulls "https://github.com/owner/repo.git" | get forge) github))
+
     job kill $server_job
     rm -rf $tmp
     if ($failures | is-not-empty) {

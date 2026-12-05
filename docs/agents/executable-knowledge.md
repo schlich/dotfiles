@@ -121,7 +121,7 @@ itself, computes reactively, and reports the store path of its interpreter.
   generic module, `workbench-hub.nix` specializes it, and the `marimohub` Den
   aspect carries server policy metadata. No host includes it yet. The
   `marimohub-homelab-evaluation` check proves the homelab evaluates with it,
-  as `nixbot-homelab-evaluation` does for nixbot.
+  as `discord-digest-homelab-evaluation` does for discord-digest.
 - **Tailscale Serve on 9443, never Funnel.** `proxy-header` auth trusts
   `Tailscale-User-Login`, which only Serve sets for a signed-in tailnet user.
   The hub claims 9443 in `dotfiles.tailscale.https`

@@ -345,21 +345,115 @@ def session-ending [messages: list, config: record] {
     }
 }
 
+# The forge a remote URL names. A Tangled knot's clone URL names the
+# repository by its DID (`https://KNOT/did:plc:REPO`) or by its owner's DID
+# and name (`https://KNOT/did:plc:OWNER/NAME`, or the ssh forms); tangled.org
+# itself names it by handle, which needs the Tangled API to resolve, so that
+# form has no knot. Anything else is taken for GitHub, as gh would.
+def forge-of [url: string] {
+    let u = ($url | str trim)
+    let parsed = (
+        $u | parse -r '^(?:https?|ssh)://(?:[^@/]+@)?(?<host>[^/:]+)(?::\d+)?/(?<path>.+)$'
+        | append ($u | parse -r '^[^@/:]+@(?<host>[^:/]+):(?<path>.+)$')
+        | get -o 0
+    )
+    if $parsed == null { return { forge: github } }
+    let segments = ($parsed.path | str replace -r '\.git$' '' | split row '/' | where $it != '')
+    if ($segments | length) == 1 and ($segments.0 | str starts-with 'did:') {
+        { forge: tangled, knot: $parsed.host, repo: $segments.0 }
+    } else if ($segments | length) == 2 and ($segments.0 | str starts-with 'did:') {
+        { forge: tangled, knot: $parsed.host, owner: $segments.0, name: $segments.1 }
+    } else if $parsed.host in [tangled.org tangled.sh] {
+        { forge: tangled }
+    } else {
+        { forge: github }
+    }
+}
+
+def knot-get [knot: string, method: string, params: record] {
+    http get --max-time 10sec $"https://($knot)/xrpc/($method)?($params | url build-query)"
+}
+
+# The repository DID a knot hosts for OWNER/NAME: the repository account
+# whose org.tangled.repo.manifest/self declares that owner and name.
+def tangled-repo-did [knot: string, owner: string, name: string] {
+    let repos = (knot-get $knot com.atproto.sync.listRepos { limit: 1000 } | get -o repos | default [] | get did)
+    $repos | each {|did|
+        let manifest = (try { knot-get $knot com.atproto.repo.getRecord { repo: $did, collection: org.tangled.repo.manifest, rkey: self } } catch { null })
+        let declared = ($manifest | get -o value.declaration)
+        if $declared != null and $declared.owner? == $owner and ($declared.name? | default '' | str lowercase) == ($name | str lowercase) { $did }
+    } | compact | get -o 0
+}
+
+# Record keys of a Tangled repository's open pull requests: its
+# org.tangled.track.ticket records with a targetBranch and state open.
+# JEV_TANGLED_TICKETS names a listRecords reply to read instead.
+def tangled-open-pulls [forge: record] {
+    let records = if ($env.JEV_TANGLED_TICKETS? != null) {
+        open $env.JEV_TANGLED_TICKETS | get -o records | default []
+    } else {
+        if ($forge.knot? == null) { return null }
+        let repo = ($forge.repo? | default (tangled-repo-did $forge.knot $forge.owner $forge.name))
+        if $repo == null { return null }
+        mut found = []
+        mut cursor = ""
+        loop {
+            let params = { repo: $repo, collection: org.tangled.track.ticket, limit: 100 }
+            let reply = (knot-get $forge.knot com.atproto.repo.listRecords (if $cursor == "" { $params } else { $params | insert cursor $cursor }))
+            $found = ($found | append ($reply.records? | default []))
+            $cursor = ($reply.cursor? | default "")
+            if $cursor == "" or ($reply.records? | default [] | is-empty) { break }
+        }
+        $found
+    }
+    $records
+    | where {|r| ($r.value.targetBranch? | default "") != "" and ($r.value.state? | default "") == "open" }
+    | each {|r| $r.uri | split row "/" | last }
+}
+
+# Open pull requests of the repository at `cwd`, from the forge its origin
+# names: numbers on GitHub, record keys on Tangled; null when unknown.
+def open-pulls [forge: record, cwd: string] {
+    if $forge.forge == tangled {
+        try { tangled-open-pulls $forge } catch { null }
+    } else {
+        let prs = (try { do { cd $cwd; ^gh pr list --state open --json number } | complete } catch { { exit_code: 1 } })
+        if $prs.exit_code == 0 { $prs.stdout | from json | get number } else { null }
+    }
+}
+
+def origin-forge [cwd: string] {
+    let remotes = (try { ^jj git remote list -R $cwd --ignore-working-copy | complete } catch { { exit_code: 1, stdout: "" } })
+    let url = ($remotes.stdout | lines | parse "{name} {url}" | where name == origin | get -o 0.url)
+    if $url == null { { forge: github } } else { forge-of $url }
+}
+
 # Facts about a session's repository, gathered once per repository.
 def repo-facts [cwd: string] {
-    let none = { jj: false, open_prs: null, in_flight: 0 }
+    let none = { jj: false, forge: null, open_prs: null, in_flight: 0 }
     # A folder that is gone, or a machine without jj, has no facts to offer.
     let root = (try { ^jj root -R $cwd --ignore-working-copy | complete } catch { null })
     if ($cwd | is-empty) or $root == null or $root.exit_code != 0 {
         return $none
     }
-    let prs = (try { do { cd $cwd; ^gh pr list --state open --json number } | complete } catch { { exit_code: 1 } })
+    let forge = (origin-forge $cwd)
     let branches = (^jj bookmark list -R $cwd --ignore-working-copy --all-remotes -T 'if(remote, if(remote != "git", if(name.starts_with("jj-"), name ++ "\n")))' | complete)
     {
         jj: true
-        open_prs: (if $prs.exit_code == 0 { $prs.stdout | from json | get number } else { null })
+        forge: $forge.forge
+        open_prs: (open-pulls $forge $cwd)
         in_flight: ($branches.stdout | lines | uniq | length)
     }
+}
+
+# The forge a remote URL names and its open pull requests, as session-triage
+# sees them, as JSON.
+def "main open-pulls" [
+    url: string # A remote URL, such as a repository's origin
+    --cwd: string = "." # Where gh runs for a GitHub repository
+] {
+    let forge = (forge-of $url)
+    $forge | insert open (open-pulls $forge $cwd) | to json
 }
 
 # Change ids in `text` and whether each landed, is still open, or is empty;
@@ -376,11 +470,20 @@ def release-refs [text: string] {
     $text | parse -r '\b(?<tag>20\d\d\.\d\d\.\d\d\.\d+)\b' | get tag | uniq | each {|tag| { ref: $tag, status: "landed" } }
 }
 
-def pr-refs [text: string, open_prs: any] {
-    $text | parse -r '(?:\bPRs?\s*|pull request\s*|pull/|#)#?(?<n>\d{2,5})\b' | get n | uniq | into int | each {|n|
-        let status = if $open_prs == null { "unknown" } else if $n in $open_prs { "open" } else { "closed" }
+# Pull requests a reply names. GitHub numbers them (`#12`, `pull/12`);
+# Tangled names them by record key in their URLs (`pulls/3lzq4w5qk2c2a`).
+# In a Tangled repository a number is an old GitHub one, whose state is
+# unknown.
+def pr-refs [text: string, open_prs: any, forge: any = null] {
+    let numbered = ($text | parse -r '(?:\bPRs?\s*|pull request\s*|pull/|#)#?(?<n>\d{2,5})\b' | get n | uniq | into int | each {|n|
+        let status = if $open_prs == null or $forge == tangled { "unknown" } else if $n in $open_prs { "open" } else { "closed" }
         { ref: $"#($n)", status: $status }
-    }
+    })
+    let keyed = ($text | parse -r '\bpulls/(?<id>[a-z2-7]{13})\b' | get id | uniq | each {|id|
+        let status = if $open_prs == null or $forge != tangled { "unknown" } else if $id in $open_prs { "open" } else { "closed" }
+        { ref: $"pulls/($id)", status: $status }
+    })
+    $numbered | append $keyed
 }
 
 # The time the newest system generation was created, if any.
@@ -390,7 +493,8 @@ def last-switch [] {
 }
 
 # Code owns the decision. `answers` holds Jev's judgments; `facts` what
-# jj, GitHub, and the system profile say about the session.
+# jj, the forge (GitHub or Tangled), and the system profile say about the
+# session.
 def triage-decision [answers: record, facts: record, config: record] {
     let recent = $facts.recent_refs
     let refs_done = ($recent | is-not-empty) and ($recent | all {|r| $r.status in [landed closed] })
@@ -398,7 +502,7 @@ def triage-decision [answers: record, facts: record, config: record] {
     let decide = {|decision, reason| { decision: $decision, reason: $reason } }
 
     let unlanded = ($facts.session_refs | where status == open | get ref)
-    let open_prs = ($recent | where {|r| $r.status == open and ($r.ref | str starts-with "#") } | get ref)
+    let open_prs = ($recent | where {|r| $r.status == open and ($r.ref =~ '^(#|pulls/)') } | get ref)
     if ($unlanded | is-not-empty) or ($open_prs | is-not-empty) {
         return (do $decide "close out" $"unlanded: ($unlanded | append $open_prs | str join ' ')")
     }
@@ -458,7 +562,7 @@ def triage-session [session: record, repo: record, switched_at: any, config: rec
     let recent = (
         if $repo.jj { change-refs $ending.recent_replies $session.cwd } else { [] }
         | append (release-refs $ending.recent_replies)
-        | append (pr-refs $ending.recent_replies $repo.open_prs)
+        | append (pr-refs $ending.recent_replies $repo.open_prs $repo.forge)
     )
     let facts = {
         recent_refs: $recent

@@ -22,7 +22,6 @@ let
       portable = false;
     };
     services = {
-      jjCiWebhook = false;
       nixObservability = false;
       luvusAutopilot = false;
       luvusDeliver = false;
@@ -76,7 +75,6 @@ let
       personalWorkstation
       {
         services = {
-          jjCiWebhook = true;
           nixObservability = true;
           luvusAutopilot = true;
           # An execution environment while the laptop is awake; the desktop
@@ -116,7 +114,8 @@ let
           # A local session for debugging on the machine itself.
           desktop = "niri";
           remote = true;
-          # nixbot's GitHub App secrets, decrypted with homelab's host key.
+          # Agenix secrets (secrets/secrets.nix), decrypted with homelab's
+          # host key.
           secrets = true;
         };
         hardware.gpu = "intel";

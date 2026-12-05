@@ -15,8 +15,12 @@
 
 let
   wrapWithConfig = import ../../../lib/wrap-with-config.nix { inherit lib pkgs; };
-  # asus's login key (hosts/login-keys.nix); the file keeps its old name.
+  # asus's login key (hosts/login-keys.nix), which also signs in to Tangled.
   loginKey = "/home/schlich/.ssh/id_ed25519_tangled";
+  # Hosts without it, such as homelab, push to the knot with their default
+  # key, which the Tangled account must list too; ssh skips a missing file.
+  defaultKey = "/home/schlich/.ssh/id_ed25519";
+  tangled = import ../../../hosts/homelab/tangled.nix;
 in
 wrapWithConfig {
   package = pkgs.openssh;
@@ -35,6 +39,17 @@ wrapWithConfig {
         IdentityFile ${loginKey}
         IdentitiesOnly yes
         ForwardAgent yes
+
+      # The Tangled knot that holds dotfiles (modules/nixos/builds/tangled.nix):
+      # git over ssh on its own tailnet node and port. The knot checks the
+      # key against those published on the owner's Tangled account.
+      Host ${tangled.knot.node} ${tangled.knot.host}
+        HostName ${tangled.knot.host}
+        Port ${toString tangled.knot.sshPort}
+        User git
+        IdentityFile ${loginKey}
+        IdentityFile ${defaultKey}
+        IdentitiesOnly yes
 
       Host *
         AddKeysToAgent yes

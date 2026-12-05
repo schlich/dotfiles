@@ -3,8 +3,10 @@
 A Nix flake that builds a personal fleet of NixOS systems and standalone Home Manager
 homes. Hosts are composed from typed facts and reusable
 [Den](https://github.com/denful/den) aspects; changes are integrated with luvus,
-gated by nixbot, and applied through staged switches that revert themselves
-when a host breaks.
+gated by a [Tangled](https://tangled.org/schlich.tngl.sh/dotfiles) spindle on
+homelab, and applied through staged switches that revert themselves when a
+host breaks. The repository lives on homelab's Tangled knot;
+[GitHub](https://github.com/schlich/dotfiles) mirrors `main`.
 
 ## Hosts
 
@@ -32,7 +34,8 @@ modules/           NixOS and Home Manager modules that aspects import
   tooling/           terminal, editor, and AI client integrations
 lib/               wrap-with-config, closure-diff, census, input groups
 deploy/            staged switch, revert log, generation tracking, TLA+ model
-tools/             luvus-deliver, nixpkgs-watch, den-reach, ci-trace, ...
+tools/             luvus-deliver, nixpkgs-watch, den-reach, luvus-issue, ...
+.tangled/          the spindle's workflows: the gate, formatting, remote checks
 niri/ noctalia/    compositor config and desktop shell plugins
 nushell/ mcp/      Nushell commands and the helpers the Nushell MCP server loads
 tests/             flake checks and Nushell test suites
@@ -79,19 +82,20 @@ Every change goes through a task branch in its own worktree:
    `luvus worktree create BRANCH`) create the worktree.
 1. `luvus task done ID` runs the quality gate, `gateChecks.x86_64-linux`.
 1. `luvus task merge ID` merges the branch into `luvus/integration`.
-1. `luvus-deliver` pushes it, waits for nixbot's evaluation and build on that
-   commit, and fast-forwards `main`. High-risk changes (secrets, hosts, boot,
-   storage, security) stop for approval first.
+1. `luvus-deliver` pushes it to the knot, waits for the spindle's `gate`
+   workflow on that commit, fast-forwards `main`, and mirrors it to GitHub.
+   High-risk changes (secrets, hosts, boot, storage, security, the gate)
+   must pass the mitigations their verdict names first.
 
-GitHub Actions and Dagger also run the flake checks but gate nothing.
-[docs/delivery/](docs/delivery/) covers nixbot, Dagger, CI tracing, and
+Dagger also runs the flake checks but gates nothing.
+[docs/delivery/](docs/delivery/) covers the knot and spindle, Dagger, and
 failure review.
 
 ## Applying a change
 
 The system and the home are separate generations:
 
-- `system-switch` builds the host from GitHub's `main` and stages it: the new
+- `system-switch` builds the host from the knot's `main` and stages it: the new
   system runs without becoming the boot default until its units settle and its
   health checks pass, and a breach reverts it and writes a report under
   `/var/lib/nixos-switch-main/reports/`.
