@@ -86,11 +86,15 @@ in
         "x-systemd.device-timeout=1s"
       ];
     };
+    # External drive, usually unplugged: mount it on first access instead of
+    # making boot wait for the device.
     "/mnt/seagate" = {
       device = "/dev/disk/by-uuid/53aa40c5-dd3c-4372-8280-8c0c61b15b02";
       fsType = "ext4";
       options = [
+        "noauto"
         "nofail"
+        "x-systemd.automount"
         "x-systemd.device-timeout=5s"
       ];
     };
