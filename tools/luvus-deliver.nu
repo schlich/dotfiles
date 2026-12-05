@@ -214,6 +214,17 @@ def lock-reach [readers: list, refs: list, definitions: list] {
   }
 }
 
+# `nix eval` by the real Nix. On a workstation `nix` is iets's classic
+# front, which evaluates `--expr` itself, and its fetchTarball cannot unpack
+# the zip archive Den fetches nix-effects from (den/nix/lib/fx.nix), so the
+# hosts' closures failed to evaluate at every revision of main (2026-12-05).
+# IETS_NIX_FALLBACK=always hands iets's every call to the Nix underneath,
+# the Nix the gate, nixbot and system-switch evaluate with; a plain Nix
+# ignores it.
+def --wrapped nix-eval [...args: string] {
+  with-env { IETS_NIX_FALLBACK: always } { ^nix eval ...$args | complete }
+}
+
 # Which Den aspects each host's system and each home includes, from
 # den-reach.nix evaluated at `rev`.
 def den-reach [root: string, rev: string] {
@@ -221,7 +232,7 @@ def den-reach [root: string, rev: string] {
     return (open $env.LUVUS_DELIVER_DEN)
   }
   let reach_file = ($env.LUVUS_DELIVER_REACH? | default $default_reach)
-  let result = (^nix eval --json $"git+file://($root)?rev=($rev)#den" --apply (open --raw $reach_file) | complete)
+  let result = (nix-eval --json $"git+file://($root)?rev=($rev)#den" --apply (open --raw $reach_file))
   if $result.exit_code != 0 {
     let detail = ($result.stderr | lines | where {|line| $line =~ 'error' } | get -o 0 | default ($result.stderr | str trim))
     error make { msg: $"evaluating Den at ($rev | str substring 0..11) failed: ($detail)" }
@@ -429,7 +440,7 @@ def loaders [root: string, rev: string, host: string] {
     return (open $env.LUVUS_DELIVER_LOADERS | get $host)
   }
   let apply = 'l: map (n: { loader = n; enable = l.${n}.enable or false; limit = l.${n}.maxGenerations or (l.${n}.configurationLimit or null); }) [ "limine" "systemd-boot" "grub" ]'
-  let result = (^nix eval --json $"git+file://($root)?rev=($rev)#nixosConfigurations.($host).config.boot.loader" --apply $apply | complete)
+  let result = (nix-eval --json $"git+file://($root)?rev=($rev)#nixosConfigurations.($host).config.boot.loader" --apply $apply)
   if $result.exit_code != 0 {
     error make { msg: ($result.stderr | lines | where {|line| $line =~ 'error' } | get -o 0 | default ($result.stderr | str trim)) }
   }
@@ -607,7 +618,7 @@ def wanted-closures [root: string, rev: string, hosts: list<string>] {
     return (open $env.LUVUS_DELIVER_CLOSURES)
   }
   let expr = ($closures_expr | str replace '@flake@' $"git+file://($root)?rev=($rev)" | str replace '@hosts@' ($hosts | to json --raw))
-  let result = (^nix eval --impure --json --expr $expr | complete)
+  let result = (nix-eval --impure --json --expr $expr)
   if $result.exit_code != 0 {
     let detail = ($result.stderr | lines | where {|line| $line =~ 'error' } | get -o 0 | default ($result.stderr | str trim))
     error make { msg: $"evaluating the hosts at ($rev | str substring 0..11) failed: ($detail)" }

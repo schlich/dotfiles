@@ -119,7 +119,7 @@ def main [script: path] {
       LUVUS_DELIVER_DEN: $den
       LUVUS_DELIVER_LEDGER: $ledger
       LUVUS_DELIVER_LOADERS: $loaders
-      LUVUS_DELIVER_CLOSURES: $closures
+      LUVUS_DELIVER_CLOSURES: ($env.LUVUS_DELIVER_CLOSURES? | default $closures)
       LUVUS_DELIVER_GENERATIONS: ($env.LUVUS_DELIVER_GENERATIONS? | default $generations)
       USER: schlich
       LUVUS_DELIVER_HOST: ($env.LUVUS_DELIVER_HOST? | default "builder")
@@ -279,6 +279,26 @@ def main [script: path] {
     homelab: { system: { generation: 9, path: "/nix/store/xyz9-nixos-system-homelab-26.11-hhh2", staged: false } }
   } | to json | save $home_behind
   $failures = ($failures | append (expect "a standalone home behind main needs the same command" (do $steps $home_behind | get 0) { host: asus, state: behind, needs: [home], command: "system-switch asus --with-home" }))
+
+  # The closures come from evaluating the flake. On a workstation `nix` is
+  # iets, whose fetchTarball cannot unpack the zip Den fetches, so every
+  # evaluation goes to the real Nix: a nix stub that fails as iets did
+  # (2026-12-05) unless IETS_NIX_FALLBACK=always answers with the closures.
+  [
+    "#!/bin/sh"
+    "if [ \"$IETS_NIX_FALLBACK\" != always ]; then"
+    "  echo \"error: cannot unpack input 'type=tarball&url=https://example/x.zip': cannot read the tarball\" >&2"
+    "  exit 1"
+    "fi"
+    $"cat '($closures)'"
+  ] | str join "\n" | save ($bin | path join nix)
+  ^chmod +x ($bin | path join nix)
+  let evaluated = (with-env { PATH: $path, LUVUS_DELIVER_CLOSURES: "" } { do $steps $generations })
+  rm ($bin | path join nix)
+  $failures = ($failures | append (expect "the hosts' closures are evaluated by the real Nix, not iets" $evaluated [
+    { host: asus, state: behind, needs: [system], command: "system-switch asus --with-home" }
+    { host: homelab, state: current, needs: [], command: null }
+  ]))
 
   # Pruning runs last and never from under the delivery. A task worktree on
   # the delivered commit is what pruning deletes; on 2026-12-04 it was the
