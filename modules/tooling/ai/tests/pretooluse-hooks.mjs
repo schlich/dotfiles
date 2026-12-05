@@ -282,7 +282,7 @@ const cases = [
     name: "denies a foreground nix build",
     stdin: claudePayload("nix build .#foo"),
     decision: "deny",
-    reason: /Nushell job/,
+    reason: /job-log .*Rex terminal/,
   },
   {
     hook: "prefer-nushell",

@@ -28,6 +28,15 @@ let
   '';
   # The `honeycomb` command's package, which also ships `honeycomb-mcp`.
   inherit (inputs.honeycomb.overlays.default pkgs pkgs) honeycomb;
+  # The Nushell MCP server's config beside the runner its `job-log` starts
+  # in a Rex terminal, which the config finds with `path self`.
+  nuMcpConfig = lib.fileset.toSource {
+    root = ../scripts;
+    fileset = lib.fileset.unions [
+      ../scripts/nu-mcp-config.nu
+      ../scripts/job-runner.nu
+    ];
+  };
   sudoplz = pkgs.callPackage ./sudoplz.nix { };
   # Hides the 2026-07-28 MCP handshake from servers that claim it but
   # answer tools/list without its required fields (atuin 18.21 and 18.23).
@@ -94,7 +103,7 @@ in
         # The output limit and the `job-log` command for background jobs.
         args = [
           "--config"
-          "${../scripts/nu-mcp-config.nu}"
+          "${nuMcpConfig}/nu-mcp-config.nu"
           "--mcp"
         ];
       };
@@ -176,7 +185,7 @@ in
       ''
         export HOME="$TMPDIR/home"
         mkdir -p "$HOME"
-        nu --config ${../scripts/nu-mcp-config.nu} ${../tests/watch-job.nu} ${../scripts/watch-job.nu}
+        nu --config ${nuMcpConfig}/nu-mcp-config.nu ${../tests/watch-job.nu} ${../scripts/watch-job.nu}
         touch "$out"
       '';
 
@@ -193,7 +202,7 @@ in
       ''
         export HOME="$TMPDIR/home" SHELL=${pkgs.runtimeShell}
         mkdir -p "$HOME"
-        nu --config ${../scripts/nu-mcp-config.nu} ${../tests/job-log-rex.nu}
+        nu --config ${nuMcpConfig}/nu-mcp-config.nu ${../tests/job-log-rex.nu} ${../scripts/watch-job.nu}
         touch "$out"
       '';
 

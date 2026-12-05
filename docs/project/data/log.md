@@ -6,6 +6,14 @@ to the current day's group.
 
 ## 2026-12-05
 
+- **Tooling**: `job-log` jobs survive a harness restart (t98, replacing the
+  `job-unit` draft of t36). Where Rex runs, a job now runs by default in a
+  kept-open Rex terminal whose program, `job-runner.nu`, writes the log, the
+  status reports, and the outcome itself, instead of a follower inside the
+  Nushell MCP server that died with it. A closure that needs the session's
+  variables or commands stays a session job, and says so; `--memory-max`
+  caps a job's memory in its own systemd scope, and `watch-job` asks Rex
+  whether a job's runner still runs.
 - **Tooling**: Planned and built [a desktop part for the workflow-status
   plugin](plans/20261205-opencode-workflow-status-desktop.md). A server part
   now collects, and the TUI and the desktop app read it over the plugin's RPC;

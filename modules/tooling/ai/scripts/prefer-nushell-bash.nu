@@ -16,7 +16,7 @@ const text_hint = "Rewrite the text tools as structured Nushell (open, ls, glob,
 
 const default_hint = "Foreground Bash is disabled. Long commands whose progress matters may use Bash with run_in_background, logging to the scratchpad. If this command truly needs Bash (a TTY, or a harness feature the evaluate tool lacks), stop and tell the user why; every Bash request is logged for review."
 
-const job_hint = "Run it as a Nushell job from the evaluate tool instead: `job-log $log --cwd $workspace { ci land }`, with the log in the scratchpad, then follow it with a Monitor running `watch-job $log`, as the Shell conventions describe."
+const job_hint = "Run it as a job from the evaluate tool instead: `job-log $log --cwd $workspace { ci land }`, with the log in the scratchpad, then follow it with a Monitor running `watch-job $log`, as the Shell conventions describe. job-log runs it in a Rex terminal that survives a harness restart, unless the closure uses a session variable or command (see the result's `mode`); add `--memory-max 10G` for a heavy build."
 
 const monitor_hint = "This guard judges Monitor commands as foreground Bash and allows only `watch-job LOG`, optionally after one `# title` line: run the work as a `job-log` job from the evaluate tool and follow it with that Monitor."
 

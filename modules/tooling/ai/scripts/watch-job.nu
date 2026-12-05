@@ -96,7 +96,35 @@ def job-record [log: path]: nothing -> record {
     task: ($job.task? | default ($log | path basename))
     cwd: $job.cwd?
     started: (try { $job.started | into datetime } catch { null })
+    rex: $job.rex?
   }
+}
+
+# Whether the job's owner still runs. A job in a Rex terminal asks Rex,
+# whose server may see a pid this sandbox cannot, and learns how its
+# runner ended when it ended without a result. Otherwise, and whenever Rex
+# cannot tell, the owner's pid decides.
+def owner-state [job: record]: nothing -> record {
+  if $job.rex?.block? != null and (which rex | is-not-empty) {
+    let waited = (try { ^rex wait -s ($job.rex.session? | default jobs) --for 1ms --json --autostart=false $job.rex.block | complete } catch { null })
+    if $waited != null {
+      if ($waited.stdout | str trim | is-not-empty) {
+        return { alive: false, ended: (try { $waited.stdout | from json } catch { {} }) }
+      }
+      if $waited.stderr =~ 'timed out' { return { alive: true } }
+    }
+  }
+  { alive: ($job.pid == null or ($"/proc/($job.pid)" | path exists)) }
+}
+
+# The DONE line of a job whose owner ended without writing its result.
+def lost-line [job: record, state: record]: nothing -> string {
+  if $job.rex?.block? == null {
+    return $"✗ DONE lost: owner ($job.pid) exited without a result"
+  }
+  let target = ($job.rex.label? | default $job.rex.block)
+  let code = if $state.ended?.exit_code? == null { '' } else { $" \(exit ($state.ended.exit_code)\)" }
+  $"✗ DONE lost: runner in ($target) ended($code) without a result; rex capture -s jobs -b ($target)"
 }
 
 # The line that names the job: what it runs, where, and since when.
@@ -294,7 +322,8 @@ def main [
     for _ in (wakeups $interval $job.topic) {
       # Check the owner before the result, so a job that finishes in between
       # reads as finished rather than lost.
-      let alive = $job.pid == null or ($"/proc/($job.pid)" | path exists)
+      let owner = (owner-state $job)
+      let alive = $owner.alive
       let outcome = (result $log)
       # A job that is over writes nothing more, so its last line counts even
       # without a newline.
@@ -359,7 +388,7 @@ def main [
         return
       }
       if not $alive {
-        print $"✗ DONE lost: owner ($job.pid) exited without a result"
+        print (lost-line $job $owner)
         return
       }
     }

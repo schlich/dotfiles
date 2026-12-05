@@ -30,6 +30,9 @@ def main [watch_job: path] {
   let tmp = (mktemp --directory)
   let store = ($tmp | path join store)
   $env.XS_ADDR = $store
+  # No Rex server answers here, so `job-log` runs its jobs in this Nushell,
+  # as it does wherever Rex is down; job-log-rex.nu covers jobs in Rex.
+  $env.REX_RUNTIME_DIR = ($tmp | path join no-rex)
   let server = (job spawn --description xs-serve { ^xs serve $store o+e> ($tmp | path join serve.log) })
   mut ready = false
   for _ in 1..100 {
@@ -180,6 +183,32 @@ def main [watch_job: path] {
   job spawn { sleep 1sec; { exit_code: 0 } | save $"($log).done.nuon" } | ignore
   let result = (with-env { PATH: ($env.PATH | prepend $bin) } { do $watch $log 300ms })
   $failures = ($failures | append (check "follow refused as it starts" $result.run ['^JOB: refused.log$' '^=== refused follow$' '^✓ DONE exit 0$'] $result.took 5sec))
+
+  # job-runner.nu, which runs a Rex job's command, writes every file itself,
+  # so a job outlives the Nushell that started it, as a Rex job outlives a
+  # harness restart. Here a `nu` that exits at once detaches the runner.
+  let runner = ($nu.config-path | path dirname | path join job-runner.nu)
+  let starter = ($tmp | path join start.nu)
+  "def --wrapped main [...argv: string] { ^sh -c 'exec \"$@\" >/dev/null 2>&1 </dev/null &' sh ...$argv }\n" | save $starter
+  let detached = {|log, ...argv|
+    "" | save --force $log
+    let run = (^nu --no-config-file $starter $nu.current-exe --no-config-file $runner $log $tmp '{}' ...$argv | complete)
+    for _ in 1..50 { if ($"($log).job.nuon" | path exists) { break }; sleep 100ms }
+    $run
+  }
+  let log = ($tmp | path join detached.log)
+  do $detached $log sh '-c' 'echo "=== first"; sleep 1; echo "error: last"; exit 3' | ignore
+  let result = (do $watch $log 10sec)
+  $failures = ($failures | append (check "detached runner finishes after its starter exits" $result.run ['^JOB: sh -c ' '^=== first$' '^error: last$' '^✗ DONE exit 3 after \dsec: exited with code 3$'] $result.took 5sec))
+  let lines = (open --raw $log | lines)
+  if $lines != ['=== first' 'error: last'] { $failures = ($failures | append $"detached runner's log: ($lines | to nuon)") }
+
+  # A command missing from PATH never starts, yet its job ends with the
+  # error rather than as lost.
+  let log = ($tmp | path join detached-missing.log)
+  do $detached $log no-such-command-t98 '--flag' | ignore
+  let result = (do $watch $log 10sec)
+  $failures = ($failures | append (check "detached runner reports a missing command" $result.run ['^JOB: no-such-command-t98 --flag' '^✗ DONE exit 1 after \dsec: Command `no-such-command-t98` not found$'] $result.took 5sec))
 
   # An owner that is gone without a result means the job was lost.
   let log = ($tmp | path join lost.log)
