@@ -1116,11 +1116,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1794963575,
-        "narHash": "sha256-NhV/oXDn1iu407a8ikpPr7TYj4PgXeGZiK2FYmAMVII=",
+        "lastModified": 1796468803,
+        "narHash": "sha256-4b9om5n262JuKv+3gXucYT34SuOozAXhgS6wwSq/1Ew=",
         "owner": "RizRiyz",
         "repo": "luvus",
-        "rev": "d57faf89633033dee68ea9e613cdb8125b8a927c",
+        "rev": "98823e6127327544c076180a0307c5e4545d58ec",
         "type": "github"
       },
       "original": {
