@@ -29,6 +29,15 @@ interface Watch {
   readonly stop: () => void;
 }
 
+/**
+ * What JSON.stringify would send. OpenCode checks that an RPC answers JSON,
+ * and the collectors leave a field they have no value for `undefined`, which
+ * that check rejects (`rpc.invalid_output`).
+ */
+function plain(value: object): Record<string, unknown> {
+  return JSON.parse(JSON.stringify(value)) as Record<string, unknown>;
+}
+
 export default Plugin.define({
   id: "dotfiles.workflow-status",
   async setup(ctx) {
@@ -46,7 +55,7 @@ export default Plugin.define({
         const { since } = (input ?? {}) as { since?: string };
         const current = attach();
         if (since === version) return { version, unchanged: true };
-        return { ...snapshot(current) };
+        return plain(snapshot(current));
       },
       refresh: async (input) => {
         const { section } = (input ?? {}) as { section?: SectionID };
@@ -73,7 +82,7 @@ export default Plugin.define({
     function announce(event: HubEvent) {
       if (event.type === "notice") {
         void registration.events
-          .emit("notice", { ...event.notice })
+          .emit("notice", plain(event.notice))
           .catch(() => undefined);
         return;
       }
