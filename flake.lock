@@ -983,11 +983,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1795558751,
-        "narHash": "sha256-S73Qfd8+o9l8ze1oZSTTfQci9cInIeHG1RJNVSPs0KE=",
+        "lastModified": 1796484110,
+        "narHash": "sha256-4axLZp26HwFfY4v7rwLwSauNKa5ORTeR11X9ACN0cdk=",
         "owner": "schlich",
         "repo": "jj-graph",
-        "rev": "a45eb4b11e80c195d7bc101c93354c8b100547c0",
+        "rev": "353e4c126c277bafe89b66e5fb99c227681aec6a",
         "type": "github"
       },
       "original": {
