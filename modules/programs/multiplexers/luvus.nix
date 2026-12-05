@@ -48,9 +48,8 @@ let
     timeout = 5;
   };
 
-  # `luvus task start` for Nushell panes, which reject luvus's POSIX launch
-  # line (tools/luvus-task-start.nu). Drop it once luvus launches workers in
-  # Nushell syntax itself.
+  # Non-focusing task start with project resolution and a bounded check
+  # that luvus's worker runner consumed its staged briefing.
   luvusTaskStart = pkgs.writeNuScriptBin "luvus-task-start" (
     builtins.replaceStrings [ "@luvus@" ] [ (lib.getExe luvus) ] (
       builtins.readFile ../../../tools/luvus-task-start.nu
@@ -108,9 +107,9 @@ let
 
   # The dependency watcher: starts and merges opted-in task chains when their
   # upstream tasks merge (modules/tooling/ai/scripts/luvus-autopilot.nu).
-  # It starts workers through luvus-task-start, which finishes the launch in
-  # Nushell panes and bases each worktree on luvus/integration, so a task
-  # sees the dependencies the watcher merged.
+  # It starts workers through luvus-task-start. The jj worktree provider
+  # bases each worktree on luvus/integration when it contains trunk, so a
+  # task sees the dependencies the watcher merged.
   #
   # In the repositories it lists it also merges every gated task that is
   # done, and with deliver.enable it starts deliverUnit, which runs
@@ -433,8 +432,8 @@ in
     })
     {
       dotfiles.nixpkgsWatch.luvus = {
-        reason = "replace modules/programs/multiplexers/luvus-package.nix (the luvus input's package, rewrapped so its runtime tools follow PATH instead of leading it) with pkgs.luvus, rewrapping that too if its wrapper prepends, and drop the luvus input; drop each patch in luvus-patches/ once the locked luvus contains its pull request (#546 Nushell worker launch, #551 remote scripts under sh)";
-        fix = "https://github.com/RizRiyz/luvus/pull/546";
+        reason = "replace modules/programs/multiplexers/luvus-package.nix (the luvus input's package, rewrapped so its runtime tools follow PATH instead of leading it) with pkgs.luvus, rewrapping that too if its wrapper prepends, and drop the luvus input; drop the remote scripts patch once the locked luvus contains #551";
+        fix = "https://github.com/RizRiyz/luvus/pull/551";
       };
 
       dotfiles.luvus.settings = {
