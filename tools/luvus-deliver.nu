@@ -5,10 +5,11 @@
 # the delivery like a failed check. Those that judge the commit run before
 # anything is pushed; canary-first runs once main has moved, so the
 # delivering agent switches no other host until the canary has deployed the
-# commit. Then it pushes the branch to GitHub, waits for nixbot's checks on
-# that commit, and moves main to it. The main-checks ruleset admits only a
-# commit whose nixbot checks passed, and GitHub refuses a push that is not a
-# fast-forward, so this never rewrites main. Last, once main has moved, it
+# commit. Then it pushes the branch to the Tangled knot, waits for the
+# spindle's gate workflow to pass on that commit, and moves main to it with a
+# fast-forward push, then mirrors main to GitHub. Tangled has no branch
+# protection, so this is what guards main: nothing else pushes it, and the
+# push names the commit the gate passed. Last, once main has moved, it
 # prunes what main now holds: delivered branches, their worktrees, and the
 # leases finished tasks still hold. It works from the main checkout, which
 # pruning never removes. It waits for homelab to build, so agents run it as a
@@ -17,6 +18,18 @@
 # vcs.nix replaces this with a store path. Tests replace it with
 # LUVUS_DELIVER_DEN, a JSON file of what den-reach.nix returns.
 const default_reach = "@reach@"
+
+# Where the gate runs and how the repository is named there, from
+# hosts/homelab/tangled.nix; vcs.nix replaces these too. Tests replace the
+# spindle's answer with LUVUS_DELIVER_PIPELINES, a JSON file of the
+# pipelines it reports for the delivered commit.
+const spindle = "@spindle@"
+const repo_did = "@repo_did@"
+const repo_web = "@repo_web@"
+const gate_workflow = "@gate@"
+
+# The gate workflow's name; tests name theirs with LUVUS_DELIVER_GATE.
+def gate-name [] { $env.LUVUS_DELIVER_GATE? | default $gate_workflow }
 
 # vcs.nix replaces this with honeycomb's store path; unreplaced, as in the
 # tests, `honeycomb` comes from PATH.
@@ -31,13 +44,13 @@ const guarded_paths = [
   { pattern: '^secrets/', mitigation: secret-recipients }
   { pattern: '^hosts/login-keys\.nix$', mitigation: secret-recipients }
   { pattern: '^hosts/', mitigation: canary-first }
-  { pattern: '^\.github/rulesets/', mitigation: ruleset-guarantees }
+  { pattern: '^\.tangled/workflows/', mitigation: gate-guarantees }
   { pattern: '^tools/luvus-deliver\.nu$', mitigation: classifier-stricter }
   { pattern: '^tools/den-reach\.nix$', mitigation: classifier-stricter }
 ]
 
 # The mitigations this classifier knows, in the order they run.
-const known_mitigations = [classifier-stricter secret-recipients ruleset-guarantees boot-rollback canary-first]
+const known_mitigations = [classifier-stricter secret-recipients gate-guarantees boot-rollback canary-first]
 
 # A boot menu shorter than this leaves too little to roll back to.
 const min_boot_generations = 3
@@ -393,32 +406,85 @@ def check-secrets [root: string, head: string] {
   $problems
 }
 
-# ruleset-guarantees: the main-checks ruleset at `head` still guards main as
-# it did at `base`: active on the default branch, no bypass actors, no
-# deleting or rewriting main, and both nixbot checks required from the same
-# GitHub App.
-def check-ruleset [root: string, base: string, head: string] {
-  let file = ".github/rulesets/main-checks.json"
-  let read = {|rev| let shown = (^git -C $root show $"($rev):($file)" | complete); if $shown.exit_code == 0 { try { $shown.stdout | from json } catch { null } } else { null } }
-  let after = (do $read $head)
-  if $after == null { return [$"($file) is missing or not JSON"] }
-  let before = (do $read $base)
-  let required = ($after.rules? | default [] | where type == required_status_checks | get -o 0.parameters.required_status_checks | default [])
-  let app = {|rules, context| $rules | where context == $context | get -o 0.integration_id }
-  let earlier = ($before.rules? | default [] | where type == required_status_checks | get -o 0.parameters.required_status_checks | default [])
-  let types = ($after.rules? | default [] | get type)
+# The branch a delivery pushes for the gate to judge, which the gate must
+# run on.
+const gated_branch = "luvus/integration"
+
+# A spindle branch glob as a regex: `**` matches anything, `*` anything but
+# `/`.
+def glob-regex [glob: string] {
+  let escaped = ($glob | str replace --all --regex '([.+?^${}()|\[\]\\])' '\$1')
+  '^' + ($escaped | str replace --all '**' "\u{0}" | str replace --all '*' '[^/]*' | str replace --all "\u{0}" '.*') + '$'
+}
+
+def as-list [value] {
+  if $value == null { [] } else if ($value | describe) =~ '^(list|table)' { $value } else { [$value] }
+}
+
+# The workflows in .tangled/workflows, by name, from `files` (each a record
+# of its file name and text): a file is one workflow named after it, or
+# several under a top-level `workflows` key. The first file in name order
+# keeps a name, as the spindle does.
+def workflows-in [files: list] {
+  $files | sort-by name | each {|file|
+    let parsed = (try { $file.text | from yaml } catch { null })
+    if $parsed == null {
+      [{ name: ($file.name | path parse | get stem), file: $file.name, error: "is not YAML" }]
+    } else if ($parsed | describe | str starts-with "record") and ($parsed.workflows? != null) {
+      $parsed.workflows | transpose name spec | each {|w| { name: $w.name, file: $file.name, spec: $w.spec } }
+    } else {
+      [{ name: ($file.name | path parse | get stem), file: $file.name, spec: $parsed }]
+    }
+  } | flatten | uniq-by name
+}
+
+# What is wrong with the gate among `files`, for luvus-deliver to rely on it:
+# it exists, names an engine, runs on every push of luvus/integration (a
+# `paths` filter could skip a push), and builds gateChecks.
+def gate-problems [files: list] {
+  let found = (workflows-in $files | where name == (gate-name))
+  if ($found | is-empty) { return [$"no workflow is named (gate-name)"] }
+  let gate = ($found | first)
+  if $gate.error? != null { return [$"($gate.file) ($gate.error)"] }
+  let spec = $gate.spec
+  let when = (as-list $spec.when?)
+  let runs_on_push = ($when | is-empty) or ($when | any {|c|
+    ("push" in (as-list $c.event?)) and ($c.paths? == null) and ((as-list $c.branch?) | any {|glob| $gated_branch =~ (glob-regex $glob) })
+  })
+  let builds = (as-list $spec.steps?) | any {|step| ($step.command? | default "") =~ 'gateChecks' }
   [
-    (if $after.enforcement? != "active" { "it is not active" })
-    (if "~DEFAULT_BRANCH" not-in ($after.conditions?.ref_name?.include? | default []) { "it no longer covers the default branch" })
-    (if ($after.bypass_actors? | default [] | is-not-empty) { "it has bypass actors" })
-    (if "deletion" not-in $types { "it no longer blocks deleting main" })
-    (if "non_fast_forward" not-in $types { "it no longer blocks rewriting main" })
-    ...([nixbot/nix-eval nixbot/nix-build] | each {|context|
-      let id = (do $app $required $context)
-      let was = (do $app $earlier $context)
-      if $id == null { $"it no longer requires ($context)" } else if $was != null and $id != $was { $"($context) is required from App ($id) instead of ($was)" }
-    })
-  ] | compact | each {|problem| $"($file): ($problem)" }
+    (if ($spec.engine? | is-empty) { "it names no engine, so the spindle fails it" })
+    (if not $runs_on_push { $"it no longer runs on every push of ($gated_branch)" })
+    (if not $builds { "none of its steps builds gateChecks" })
+  ] | compact | each {|problem| $"($gate.file): ($problem)" }
+}
+
+# gate-guarantees: the gate at `head` still does what this relies on before
+# moving main.
+def check-gate [root: string, head: string] {
+  let names = (^git -C $root ls-tree --name-only $head .tangled/workflows/ | lines | where {|f| $f =~ '\.ya?ml$' })
+  gate-problems ($names | each {|path| { name: ($path | path basename), text: (^git -C $root show $"($head):($path)") } })
+}
+
+# The spindle's pipelines for `sha`, newest last.
+def pipelines-for [sha: string] {
+  if ($env.LUVUS_DELIVER_PIPELINES? | is-not-empty) {
+    return (open $env.LUVUS_DELIVER_PIPELINES)
+  }
+  http get --max-time 30sec $"($spindle)/xrpc/org.tangled.ci.queryPipelines?repo=($repo_did)&commits=($sha)&limit=50"
+  | get pipelines
+  | sort-by -c {|a, b| ($a.createdAt? | default "") < ($b.createdAt? | default "") }
+}
+
+# The gate's latest run on `sha`, with where to read it; null until the
+# spindle has one.
+def gate-run [sha: string] {
+  let runs = (pipelines-for $sha | each {|p|
+    $p.workflows | where {|w| ($w.name? | default $w.id) == (gate-name) } | each {|w| $w | insert pipeline $p.id }
+  } | flatten)
+  if ($runs | is-empty) { return null }
+  let run = ($runs | last)
+  $run | insert url $"($repo_web)/pipelines/($run.pipeline)/workflow/(gate-name)"
 }
 
 # What each host's boot loaders keep at `rev`: for limine, systemd-boot,
@@ -498,9 +564,9 @@ def mitigate-before [root: string, branch: string, verdict: record] {
     let problems = (check-secrets $root $verdict.head)
     $outcomes = ($outcomes | append { id: secret-recipients, ok: ($problems | is-empty), problems: $problems })
   }
-  if "ruleset-guarantees" in $ids {
-    let problems = (check-ruleset $root $verdict.base $verdict.head)
-    $outcomes = ($outcomes | append { id: ruleset-guarantees, ok: ($problems | is-empty), problems: $problems })
+  if "gate-guarantees" in $ids {
+    let problems = (check-gate $root $verdict.head)
+    $outcomes = ($outcomes | append { id: gate-guarantees, ok: ($problems | is-empty), problems: $problems })
   }
   if "boot-rollback" in $ids {
     let problems = (check-boot $root $verdict.head ($plan | where id == boot-rollback | get 0.hosts))
@@ -858,14 +924,27 @@ def "main hosts" [
   if $json { $steps | to json } else { steps-summary $steps $rev }
 }
 
+# Check a .tangled/workflows directory's gate as the gate-guarantees
+# mitigation does; the flake check `tangled-gate` runs this.
+def "main gate-guarantees" [
+  dir: path # A .tangled/workflows directory
+] {
+  let files = (ls $dir | where type == file | where {|f| $f.name =~ '\.ya?ml$' } | each {|f| { name: ($f.name | path basename), text: (open --raw $f.name) } })
+  let problems = (gate-problems $files)
+  if ($problems | is-not-empty) {
+    error make --unspanned { msg: ($problems | str join "\n") }
+  }
+  print $"The (gate-name) workflow runs on every push of ($gated_branch) and builds gateChecks."
+}
+
 # --env, so the cd to the main checkout outlasts main: Nushell restores a
 # script's starting directory when main returns, which fails the script if
 # pruning deleted it.
 def --env main [
   --repo: path = "."                     # Any checkout of the repository
   --branch: string = "luvus/integration" # The branch luvus merges finished tasks into
-  --check: list<string> = [nixbot/nix-eval nixbot/nix-build] # The required check runs on GitHub
-  --timeout: duration = 2hr
+  --timeout: duration = 3hr # The spindle's own workflow timeout, plus the canary
+
   --poll: duration = 30sec
 ] {
   let at = (endpoints $repo $branch)
@@ -894,65 +973,45 @@ def --env main [
   record-verdict $verdict pushing
   print $"Pushing ($branch) at ($short)."
   ^git -C $root push --quiet origin $"($sha):refs/heads/($branch)"
-  let slug = (do { cd $root; ^gh repo view --json nameWithOwner --jq .nameWithOwner } | str trim)
   let deadline = ((date now) + $timeout)
-  # GitHub counts these conclusions as passing a required check.
-  let passing = [success neutral skipped]
+  # Until a checkout's origin is the knot, the cutover's deliveries still
+  # land through GitHub, where nixbot gates them (docs/delivery/tangled.md).
+  if (origin-is-github $root) {
+    wait-nixbot $root $sha $short $deadline $timeout $poll
+  } else {
   let waiting_since = (date now)
-  # Typed: a bare `null` would fix the type at `nothing`, and the first
-  # progress string nixbot reports could not be stored.
-  mut previous_checks: list<any> = []
-  mut previous_build: any = null
+  # Typed: a bare `null` would fix the type at `nothing`, and the first run
+  # the spindle reports could not be stored.
+  mut previous: any = null
   loop {
-    let runs = $check | each {|name|
-      ^gh api --method GET $"repos/($slug)/commits/($sha)/check-runs" -f $"check_name=($name)"
-      | from json
-      | get check_runs
+    # A spindle that cannot be reached is waited for like one that has not
+    # started, until the deadline; only the gate's own outcome decides.
+    let found = (try { { run: (gate-run $sha) } } catch {|err| { error: $err.msg } })
+    let run = ($found.run? | default null)
+    let seen = if $found.error? != null { { status: unreachable, detail: $found.error } } else if $run == null { { status: missing } } else { $run | select --optional status startedAt finishedAt url error }
+    if $seen != $previous {
+      report-gate $seen $waiting_since
+      $previous = $seen
     }
-    let current = $runs | enumerate | each {|entry|
-      let name = ($check | get $entry.index)
-      $entry.item | sort-by id | last | default {name: $name, status: missing}
-      | select --optional name status conclusion started_at completed_at details_url html_url
-    }
-    for entry in ($current | enumerate) {
-      if $entry.item != ($previous_checks | get --optional $entry.index) {
-        report-check $entry.item $waiting_since
-      }
-    }
-    $previous_checks = $current
-    let build = (nixbot-progress $current $slug $sha)
-    if $build != null and $build != $previous_build {
-      delivery-progress nixbot $build working
-      $previous_build = $build
-    }
-    let latest = $runs | enumerate | each {|entry|
-      let name = ($check | get $entry.index)
-      $entry.item | where status == completed
-      | sort-by completed_at
-      | last
-      | default { name: $name, conclusion: null }
-    }
-    # A failed eval means nix-build may never report, so stop at the first failure.
-    let failed = $latest | where conclusion != null and conclusion not-in $passing
-    if ($failed | is-not-empty) {
-      let first = $failed | first
-      if $previous_build != null { delivery-progress nixbot $"($first.name) concluded ($first.conclusion)" error }
-      error make { msg: $"`($first.name)` concluded ($first.conclusion) on ($short): ($first.html_url? | default '')" }
-    }
-    let pending = $latest | where conclusion == null | get name
-    if ($pending | is-empty) {
-      if $previous_build != null { delivery-progress nixbot 'Required checks passed' done }
-      break
+    if $run != null and $run.status == success { break }
+    if $run != null and $run.status in [failed timeout cancelled] {
+      record-verdict $verdict gate-failed
+      let why = if ($run.error? | is-empty) { "" } else { $" \(($run.error)\)" }
+      error make { msg: $"The spindle's (gate-name) workflow ended ($run.status)($why) on ($short): ($run.url)" }
     }
     if (date now) > $deadline {
-      if $previous_build != null { delivery-progress nixbot 'Timed out waiting for required checks' error }
-      error make { msg: $"Timed out after ($timeout) waiting for ($pending | str join ', ') on ($short)." }
+      record-verdict $verdict gate-timeout
+      error make { msg: $"Timed out after ($timeout) waiting for the spindle's (gate-name) workflow on ($short): ($seen.status)." }
     }
     sleep $poll
   }
+  }
+  # A fast-forward: the knot refuses anything else without --force, and the
+  # gate passed exactly this commit.
   ^git -C $root push --quiet origin $"($sha):refs/heads/main"
   advance-local-main $root $sha
   print $"Delivered: main is now ($short)."
+  mirror-main $root $sha
   if "canary-first" in ($verdict.mitigations | get -o id | default []) {
     let problems = (wait-canaries $verdict.canaries $sha $started $deadline $poll)
     let outcome = { id: canary-first, ok: ($problems | is-empty), problems: $problems }
@@ -983,6 +1042,78 @@ def delivery-progress [id: string, msg: string, state: string] {
   }
 }
 
+# One progress line each time the gate's run changes: its status, how long
+# it has run, and where to read its log.
+def report-gate [run: record, waiting_since: datetime] {
+  let start = ($run.startedAt? | default $waiting_since | into datetime)
+  let end = ($run.finishedAt? | default (date now) | into datetime)
+  let elapsed = ($end - $start | format duration sec)
+  let what = match $run.status {
+    missing => $"no run yet after ($elapsed)"
+    unreachable => $"spindle unreachable after ($elapsed): ($run.detail? | default '')"
+    _ => $"($run.status) after ($elapsed)"
+  }
+  let message = ([$what $run.url?] | compact | str join ' · ')
+  let state = match $run.status { success => 'done', failed | timeout | cancelled => 'error', _ => 'working' }
+  delivery-progress $"spindle/(gate-name)" $message $state
+}
+
+# Whether this checkout's origin is still GitHub: true until the owner points
+# origin at the knot during the cutover to Tangled.
+def origin-is-github [root: string] {
+  let url = (^git -C $root remote get-url origin | complete)
+  $url.exit_code == 0 and ($url.stdout =~ 'github\.com[:/]')
+}
+
+# The cutover's GitHub path: wait for nixbot's required check runs on `sha`,
+# as main-checks requires, failing at the first that fails. Remove it with
+# nixbot once every checkout's origin is the knot.
+def wait-nixbot [root: string, sha: string, short: string, deadline: datetime, timeout: duration, poll: duration] {
+  let check = [nixbot/nix-eval nixbot/nix-build]
+  let slug = (do { cd $root; ^gh repo view --json nameWithOwner --jq .nameWithOwner } | str trim)
+  # GitHub counts these conclusions as passing a required check.
+  let passing = [success neutral skipped]
+  let waiting_since = (date now)
+  mut previous_checks: list<any> = []
+  loop {
+    let runs = $check | each {|name|
+      ^gh api --method GET $"repos/($slug)/commits/($sha)/check-runs" -f $"check_name=($name)"
+      | from json
+      | get check_runs
+    }
+    let current = $runs | enumerate | each {|entry|
+      let name = ($check | get $entry.index)
+      $entry.item | sort-by id | last | default {name: $name, status: missing}
+      | select --optional name status conclusion started_at completed_at details_url html_url
+    }
+    for entry in ($current | enumerate) {
+      if $entry.item != ($previous_checks | get --optional $entry.index) {
+        report-check $entry.item $waiting_since
+      }
+    }
+    $previous_checks = $current
+    let latest = $runs | enumerate | each {|entry|
+      let name = ($check | get $entry.index)
+      $entry.item | where status == completed
+      | sort-by completed_at
+      | last
+      | default { name: $name, conclusion: null }
+    }
+    # A failed eval means nix-build may never report, so stop at the first failure.
+    let failed = $latest | where conclusion != null and conclusion not-in $passing
+    if ($failed | is-not-empty) {
+      let first = $failed | first
+      error make { msg: $"`($first.name)` concluded ($first.conclusion) on ($short): ($first.html_url? | default '')" }
+    }
+    let pending = $latest | where conclusion == null | get name
+    if ($pending | is-empty) { break }
+    if (date now) > $deadline {
+      error make { msg: $"Timed out after ($timeout) waiting for ($pending | str join ', ') on ($short)." }
+    }
+    sleep $poll
+  }
+}
+
 def report-check [run: record, waiting_since: datetime] {
   let start = ($run.started_at? | default $waiting_since | into datetime)
   let end = ($run.completed_at? | default (date now) | into datetime)
@@ -994,20 +1125,15 @@ def report-check [run: record, waiting_since: datetime] {
   delivery-progress $run.name $message $state
 }
 
-def nixbot-progress [runs: list<record>, slug: string, sha: string] {
-  let path = $"/repos/github/($slug)/builds/"
-  try {
-    let links = ($runs | where name in [nixbot/nix-build nixbot/nix-eval] | each {|run| $run.details_url? })
-    let parts = ($links | each {|link| $link | split row $path }
-      | where {|p| ($p | length) == 2 and $p.0 =~ '^https://[^/?#@]+$' and $p.1 =~ '^\d+$' }
-      | last)
-    if $parts == null { return null }
-    let detail = (http get --max-time 5sec $"($parts.0)/api($path)($parts.1)")
-    if $detail.build.commit_sha != $sha { return null }
-    let total = ($detail.attributes | length)
-    let finished = ($detail.attributes | where finished_at != null | length)
-    let running = ($detail.attributes | where status == building | get attr | sort)
-    let summary = $"($detail.build.status) · ($finished)/($total) attributes finished"
-    if ($running | is-empty) { $summary } else { $summary + $" · running ($running | str join ', ')" }
-  } catch { null }
+# Push main to the GitHub mirror, when this checkout has one. The knot is
+# the trunk; a failed mirror push is reported and undoes nothing.
+def mirror-main [root: string, sha: string] {
+  let remotes = (^git -C $root remote | lines)
+  if "github" not-in $remotes { return }
+  let pushed = (^git -C $root push --quiet github $"($sha):refs/heads/main" | complete)
+  if $pushed.exit_code == 0 {
+    print "Mirrored main to GitHub."
+  } else {
+    print $"Could not mirror main to GitHub: ($pushed.stderr | str trim | lines | last 1 | get -o 0 | default '')"
+  }
 }
