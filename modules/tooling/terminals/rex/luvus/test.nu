@@ -186,7 +186,7 @@ def check-commands [script: path, cfg_path: path, root: path] {
     }
 }
 
-def main [script: path, snapshot_lua: path] {
+def main [script: path, snapshot_lua: path, packaged_bin: path] {
     # Script itself passes strict nu-check.
     let self_check = (^nu --no-config-file -c $"nu-check --debug '($script)'" | complete)
     assert equal $self_check.exit_code 0 $"luvus-rex.nu failed nu-check: ($self_check.stderr)"
@@ -204,6 +204,15 @@ def main [script: path, snapshot_lua: path] {
 
     try {
         check-render $script $root
+
+        # Packaged binary must load its baked-in config when LUVUS_REX_CONFIG is unset.
+        let pkg_target = ($root | path join 'pkg-target.json')
+        { host: 'local', session: 'session:abc', block: 'block:123' } | to json | save --force $pkg_target
+        let pkg_cmd = (do {
+            hide-env -i LUVUS_REX_CONFIG
+            ^$packaged_bin command attach $pkg_target
+        })
+        assert str contains $pkg_cmd 'rex-attach'
 
         # Start two private Rex 1.0 servers: local + remote stand-in `far`.
         let far_ep = (with-env $far_env { ^rex whoami --json | from json | get endpoint })

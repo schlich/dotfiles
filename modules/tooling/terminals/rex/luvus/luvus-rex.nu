@@ -26,7 +26,7 @@ const SHELL_NAMES = ['nu' 'bash' 'zsh' 'sh' 'fish' 'dash' '-nu' '-bash' '-zsh' '
 
 def load-config []: nothing -> record {
     let path = ($env.LUVUS_REX_CONFIG? | default $DEFAULT_CONFIG)
-    if ($path | is-empty) or $path == '@config@' {
+    if ($path | is-empty) or ($path | str starts-with '@') {
         error make {
             msg: 'LUVUS_REX_CONFIG is not set'
             help: 'Run through the packaged luvus-rex binary or set LUVUS_REX_CONFIG.'

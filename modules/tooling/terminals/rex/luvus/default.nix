@@ -157,7 +157,7 @@ in
       ''
         export HOME="$TMPDIR/home" SHELL=${pkgs.runtimeShell}
         mkdir -p "$HOME"
-        nu --no-config-file ${./test.nu} ${./luvus-rex.nu} ${./snapshot.lua}
+        nu --no-config-file ${./test.nu} ${./luvus-rex.nu} ${./snapshot.lua} ${rexExe}
         touch "$out"
       '';
 }
