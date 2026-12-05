@@ -2,16 +2,16 @@
 # luvus server.
 # Usage: nu luvus-issue.nu <luvus-issue script>
 
-def issue [n: int, --labels: list<string> = [agent-ready], --assignees: list<string> = [], --state: string = 'OPEN'] {
+def issue [n: int, --labels: list<string> = [agent-ready], --assignees: list<string> = [], --state: string = 'OPEN', --title: string = ''] {
   {
-    number: $n, title: $"issue ($n)", state: $state
+    number: $n, title: (if $title == '' { $"issue ($n)" } else { $title }), state: $state
     labels: ($labels | each {|l| { name: $l } })
     assignees: ($assignees | each {|a| { login: $a } })
   }
 }
 
-def task [id: string, status: string, --notes: list<string> = []] {
-  { id: $id, title: $"task ($id)", status: $status, notes: $notes }
+def task [id: string, status: string, --notes: list<string> = [], --title: string = ''] {
+  { id: $id, title: (if $title == '' { $"task ($id)" } else { $title }), status: $status, notes: $notes }
 }
 
 def main [script: string] {
@@ -41,6 +41,20 @@ def main [script: string] {
     ["closed issues are never claimed"
       [(issue 1 --state CLOSED)] []
       { claims: [] }]
+    # On 2026-12-05 the nixpkgs-watch timer had queued t108 for the work
+    # issue #254 asked for.
+    ["an issue queued work already covers is listed, not claimed"
+      [(issue 254 --title 'Drop the local nushell build: nixpkgs ships nushell 0.117.0') (issue 255 --title 'Local flake evaluation fails unpacking the nix-effects .zip input')]
+      [(task t108 queued --title "nushell: use nixpkgs' 0.117.0, drop the overlay")]
+      { claims: [255], overlapping: [{ issue: 254, tasks: [t108] }] }]
+    ["a title sharing one word is no overlap"
+      [(issue 7 --title 'nushell: completions are slow')]
+      [(task t1 queued --title 'nushell: drop the overlay')]
+      { claims: [7], overlapping: [] }]
+    ["running tasks and tasks another issue claims are no overlap"
+      [(issue 8 --title 'Drop the nushell overlay now')]
+      [(task t1 running --title 'nushell: drop the overlay') (task t2 queued --title 'nushell: drop the overlay' --notes ['issue #3'])]
+      { claims: [8], overlapping: [] }]
   ]
   mut failures = 0
   for c in ($cases | enumerate) {
@@ -85,5 +99,10 @@ def main [script: string] {
   } else {
     print 'ok   luvus-issue briefing: drops the workflow labels'
   }
+  # An attached task keeps what it said, after the briefing.
+  let attached = (^nu --no-config-file -c $"use ($script) attached-prompt; attached-prompt 'BRIEF' 'OLD STEPS'" | complete)
+  let ok = ($attached.exit_code == 0 and ($attached.stdout | str trim) == "BRIEF\n\n## Steps already worked out\n\nOLD STEPS")
+  print $"(if $ok { 'ok  ' } else { 'FAIL' }) luvus-issue attach: the briefing goes before the task's own prompt"
+  if not $ok { print $"     stdout: ($attached.stdout | str trim) stderr: ($attached.stderr | str trim)"; $failures += 1 }
   if $failures > 0 { exit 1 }
 }
