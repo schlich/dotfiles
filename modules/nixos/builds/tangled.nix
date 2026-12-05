@@ -212,6 +212,16 @@ in
 
   services.tangled.spindle = {
     enable = true;
+    # The microVM DNS proxy strips 100.64.0.0/10 answers even in dev mode,
+    # blocking guest clones from knot.tail338351.ts.net over MagicDNS.
+    # nixpkgs-watch: not a workaround: tailnet-only Serve requires microVMs to resolve MagicDNS (100.64.0.0/10) when server.dev is enabled
+    package = inputs.tangled.packages.${system}.spindle.overrideAttrs (old: {
+      postPatch = (old.postPatch or "") + ''
+        substituteInPlace spindle/engines/microvm/dns_proxy.go \
+          --replace-fail '"net"' $'"net"\n\t"os"' \
+          --replace-fail 'filterDNSResponse(resp)' 'if os.Getenv("SPINDLE_SERVER_DEV") != "true" { filterDNSResponse(resp) }'
+      '';
+    });
     keyPath = spindleKey;
     contact.email = tangled.contact;
     server = {
@@ -260,6 +270,14 @@ in
       };
       microvm = {
         defaultImage = "nixos";
+        # maxJobCount limits concurrent pipelines, not concurrent workflows in a
+        # pipeline; cap total guest memory/vCPUs to one guest (10240 MiB guest +
+        # spindle's 96 MiB runnerBufferMiB overhead) so gate.yml and
+        # checkmate.yml serialize on homelab's 15 GiB / 8 cores.
+        limits.total = {
+          memoryMiB = 10496;
+          vcpus = 6;
+        };
         # Spindle resolves an image name to <imageDir>/<name>/spec.json, so
         # the guest comes from the store rather than files installed by hand.
         imageDir = "${pkgs.linkFarm "spindle-images" [

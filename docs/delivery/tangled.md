@@ -70,9 +70,13 @@ commit on `main` the gate never judged.
 - Admission is closed: only the owner's repositories run here. The daemon
   upload trusts the guest with homelab's store, which is safe only for that.
 - Because the knot's MagicDNS address is in `100.64.0.0/10`, the spindle runs
-  with `server.dev = true` and `IDRESOLVER_DEV=1` (closed admission keeps only
-  the owner's repos runnable, though dev mode also relaxes microVM private
-  network egress).
+  with `server.dev = true`, `IDRESOLVER_DEV=1`, and a patch to its microVM DNS
+  proxy so dev mode passes MagicDNS answers through (closed admission keeps
+  only the owner's repos runnable, though dev mode also relaxes microVM
+  private network egress).
+- `pipelines.microvm.limits.total` is capped to one guest (`10496 MiB` — 10 GiB
+  plus spindle's 96 MiB runner buffer — and 6 vCPUs) so `gate.yml` and
+  `checkmate.yml` serialize on homelab's 15 GiB / 8 cores.
 - The gate evaluates with one worker that restarts past 6 GiB; a Den host
   evaluation peaks near that.
 
@@ -132,7 +136,7 @@ after the delivery that adds the knot and spindle reaches homelab. Until step
    not used). Ensure `homelab`'s SSH key is published on the owner's ATProto
    account and the `dotfiles` repository exists on `knot.tail338351.ts.net`
    pointing at the `homelab.tail338351.ts.net` spindle; if its DID is not
-   `did:plc:3ta3pjip7mu36b7dnznhoyri`, put the new one in
+   `did:plc:eyvsc3w6mzv3crzqnuasvsth`, put the new one in
    `hosts/homelab/tangled.nix` and deliver that first.
 
 1. **Remotes.** In `~/Nix/dotfiles` on asus and `/home/schlich/dotfiles` on
