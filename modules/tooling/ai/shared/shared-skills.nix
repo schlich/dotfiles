@@ -9,6 +9,7 @@
   datastar = ../../../../.agents/skills/datastar;
   flake-add = ../../../../.agents/skills/flake-add;
   jj = ../../../../.agents/skills/jj;
+  jj-graph-workflow = ../../../../.agents/skills/jj-graph-workflow;
   nushell = ../../../../.agents/skills/nushell;
   nushell-plugin-builder = ../../../../.agents/skills/nushell/plugin-builder;
   nushell-text-processing = ../../../../.agents/skills/nushell/text-processing;

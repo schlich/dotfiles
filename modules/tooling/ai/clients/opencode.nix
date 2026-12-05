@@ -112,6 +112,14 @@ in
             headers.X-Goog-Api-Key = "{env:STITCH_API_KEY}";
           };
         };
+        # jj-graph's plugin (github:schlich/jj-graph): its tools (dry_run,
+        # apply_plan, verify_stack, ...) and the jj graph panel, with its own
+        # jj-graph binary. Issue workers follow it through the
+        # jj-graph-workflow skill; verify_stack runs each repository's
+        # jjr.verify-command (modules/programs/vcs/vcs.nix).
+        plugins = [
+          { package = "${inputs.jj-graph.packages.${pkgs.stdenv.hostPlatform.system}.opencode-plugin}"; }
+        ];
         server.hostname = "localhost";
         # Bill the GitHub Copilot and ChatGPT subscriptions, which sign in with
         # `opencode auth login`, and the Claude subscription through the
