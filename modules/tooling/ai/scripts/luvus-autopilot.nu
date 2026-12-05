@@ -18,8 +18,10 @@
 # ships nothing old by surprise.
 #
 # With DELIVER_REPO set, a pass also starts DELIVER_UNIT, which runs
-# `luvus-autopilot deliver`, once luvus/integration there has moved past
-# main, no task is waiting to merge, and the branch has not moved for QUIET.
+# `luvus-autopilot deliver`, once luvus/integration there has commits main
+# lacks, no task is waiting to merge, and the branch has not moved for QUIET.
+# A branch that main already holds, because another host delivered past it,
+# is left alone.
 # The delivery is luvus-deliver itself, with its risk verdict and
 # mitigations; this adds only the trigger, merging origin/main into the
 # branch when it lacks it, a log, and removing the worktrees of the tasks it
@@ -215,6 +217,7 @@ export def plan [tasks: list<any>, leases: list<any>, --cap: int = 6, --paused, 
 
 # Decide whether to deliver. Pure. `s` holds:
 #   integration, main   the branch's and origin/main's commits (null: none)
+#   held_by_main        whether main already holds the branch (default false)
 #   seen                { sha, since }: when the branch was first seen at sha
 #   failed              the commit whose delivery last failed, or null
 #   pending             tasks of the repository still to merge
@@ -233,6 +236,9 @@ export def deliver-plan [s: record]: nothing -> record {
   let out = {|action: string, why: string| { action: $action, why: $why, seen: $seen } }
   if $s.integration == null { return (do $out idle 'no integration branch') }
   if $s.integration == $s.main { return (do $out idle 'main is current') }
+  # Another host delivered past the branch. Delivering it now would only
+  # push a merge of main into it, and race that host on luvus/integration.
+  if ($s.held_by_main? | default false) { return (do $out idle 'main already holds luvus/integration') }
   if $s.running { return (do $out busy 'a delivery is running') }
   if $s.failed? == $s.integration {
     return (do $out stalled $"delivering ($s.integration | str substring 0..11) failed; waiting for the branch to move")
@@ -460,8 +466,9 @@ def consider-delivery [p: record, tasks: list<any>] {
   }
   let key = (repo-key $repo)
   let pending = ($tasks | where id in $p.merges | where {|t| (repo-key $t.project?.root?) == $key } | get id)
+  let held = $integration != null and $main != null and $integration != $main and (is-ancestor $repo $integration $main)
   let d = (deliver-plan {
-    integration: $integration, main: $main, seen: $state.seen?, failed: $state.failed?.sha?
+    integration: $integration, main: $main, held_by_main: $held, seen: $state.seen?, failed: $state.failed?.sha?
     pending: $pending, running: (delivery-running), now: (date now), quiet: (configured $QUIET | default '10min')
   })
   save-deliver-state ($state | upsert seen $d.seen)
@@ -571,6 +578,10 @@ def "main deliver" [
   let head = (rev $repo 'refs/heads/luvus/integration')
   if $head == null or $head == $base {
     log 'main is current; nothing to deliver'
+    return
+  }
+  if $base != null and (is-ancestor $repo $head $base) {
+    log 'main already holds luvus/integration; nothing to deliver'
     return
   }
   let logs = (state-dir | path join logs)

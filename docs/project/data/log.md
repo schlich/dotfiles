@@ -24,6 +24,9 @@ to the current day's group.
   (t101). Pruning had deleted the worktree a delivery ran from, so the steps
   after it failed and the canary check could be skipped
   ([Deliver on ship](architecture/deliver-on-ship.md)).
+- **Delivery**: the autopilot delivers only a `luvus/integration` with
+  commits `main` lacks (t104). homelab had delivered its stale branch, which
+  asus's deliveries had passed, as an empty merge.
 
 ## 2026-11-26
 
