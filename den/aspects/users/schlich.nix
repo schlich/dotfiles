@@ -77,7 +77,7 @@
     homeManager = {
       home.username = "schlich";
       home.homeDirectory = "/home/schlich";
-      home.stateVersion = "26.05";
+      home.stateVersion = "27.05";
       # Activation moves a file it would replace aside instead of failing.
       home.backupFileExtension = "hm-backup";
       dotfiles.primary = {
