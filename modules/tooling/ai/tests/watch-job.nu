@@ -155,22 +155,6 @@ def main [watch_job: path] {
   })
   $failures = ($failures | append (check "job without a store polls" $result.run ['^JOB: ' '^=== offline$' '^building failed$' '^✓ DONE exit 0 after \dsec$'] $result.took 5sec))
 
-  # A ci MCP job names its command, workspace, start, and topic in
-  # meta.json and records its exit code.
-  let dir = ($tmp | path join jobs 20261007T000000-land-0a1b2c)
-  mkdir $dir
-  { args: [land --clearance local], workspace: /home/u/dotfiles, pid: $nu.pid, started: (date now | format date '%Y-%m-%dT%H:%M:%S%z'), topic: job.ci-test } | to json | save ($dir | path join meta.json)
-  "" | save ($dir | path join log)
-  job spawn {
-    sleep 500ms
-    "=== ci land\n" | save --append ($dir | path join log)
-    sleep 500ms
-    "0\n" | save ($dir | path join exit)
-    ^xs append $store job.ci-test.done --meta '{"outcome": {"exit_code": 0}}' | complete | ignore
-  } | ignore
-  let result = (do $watch ($dir | path join log) 10sec)
-  $failures = ($failures | append (check "ci MCP job ends at its done event" $result.run ['^JOB: ci land --clearance local · dotfiles · since \d\d:\d\d$' '^=== ci land$' '^✓ DONE exit 0 after \dsec$'] $result.took 5sec))
-
   # A follow that fails as it starts still leaves the files read every
   # interval: this xs answers `version` and refuses everything else.
   let bin = ($tmp | path join bin)

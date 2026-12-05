@@ -11,7 +11,9 @@
 # OSC 7501 reports (osc7501.nu's PST_FILE) to `LOG.status.jsonl`, and finally
 # its outcome to `LOG.done.nuon`: the exit code, and for a failure the error,
 # such as "exited with code 3" or "Command `nix` not found". It announces the
-# job's start and end on cross.stream as `job-log` does.
+# job on cross.stream as `job-log` does: `<topic>.start`, each status report
+# as `<topic>.status` the moment it is written, and `<topic>.done`, which
+# OpenCode's job-stream plugin follows instead of polling the files.
 #
 #   nu --no-config-file job-runner.nu LOG CWD OPTIONS COMMAND ARGS...
 #
@@ -50,11 +52,22 @@ def --wrapped main [
   let argv = if ($options.memory_max? | is-empty) { $argv } else {
     [systemd-run --user --scope --quiet --collect $"--property=MemoryMax=($options.memory_max)" --property=MemorySwapMax=0 --] | append $argv
   }
+  # pst writes each OSC 7501 report to PST_FILE (its terminal escape only
+  # reaches a terminal, and the command's output here is a pipe). tail -F
+  # follows that file through inotify, so each report reaches cross.stream as
+  # `<topic>.status` the moment it is written, without polling.
+  let status = $"($log).status.jsonl"
+  touch $status
+  let forward = (job spawn {
+    ^tail --lines=+1 --follow=name --retry $status | lines | each {|line|
+      try { job-event $"($topic).status" ($line | from json) }
+    } | ignore
+  })
   let outcome = try {
     cd $cwd
     # The terminal shows the output as it comes; LOG gets the same lines as
     # text, without the OSC sequences the terminal interprets.
-    with-env { PST_FILE: $"($log).status.jsonl" } {
+    with-env { PST_FILE: $status } {
       ^($argv | first) ...($argv | skip 1) o+e>| tee {
         lines | each {|line| $line | str replace --all --regex '\x1b\][^\x07\x1b]*(\x07|\x1b\\)' '' } | save --append --raw $log
       } | print --raw
@@ -69,6 +82,10 @@ def --wrapped main [
       error: ($err.details?.labels?.0?.text? | default $err.msg)
     }
   }
+  # Let tail pass on the last reports, then stop it before announcing done,
+  # so a job's status always precedes its end on the stream.
+  sleep 500ms
+  try { job kill $forward }
   let outcome = if $rex == null or $outcome.exit_code == 0 { $outcome } else {
     $outcome | update error {|o| $"($o.error); screen kept: rex capture -s jobs -b ($rex.label? | default $rex.block)" }
   }

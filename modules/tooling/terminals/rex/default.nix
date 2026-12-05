@@ -103,6 +103,8 @@ in
     ../rex-notebooks
     # Luvus sidebar dock, bar widget, and pane actions for Rex sessions.
     ./luvus
+    # Rex block exits on cross.stream, for OpenCode's job-stream plugin.
+    ./xs
   ];
 
   options.dotfiles.rex.initLuaFiles = lib.mkOption {

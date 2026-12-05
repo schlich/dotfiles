@@ -171,7 +171,7 @@ in
     };
   };
 
-  # Follow `job-log` jobs (and earlier ci MCP jobs' records) as a Monitor
+  # Follow `job-log` jobs as a Monitor
   # running watch-job does,
   # with a local cross.stream store and without one.
   dotfiles.tooling.checks.watch-job =

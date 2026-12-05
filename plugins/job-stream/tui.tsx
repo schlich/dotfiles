@@ -1,6 +1,7 @@
-// TUI part of the job-stream plugin: above a session's composer, each job the
-// session started (index.ts follows them) with watch-job's latest lines, live,
-// and for two minutes after it ends. It binds no keys.
+// TUI part of the job-stream plugin: above a session's composer, each job and
+// Rex terminal the session started (index.ts follows them on cross.stream)
+// with its latest lines, live, and for two minutes after it ends. It binds no
+// keys.
 import { Plugin } from "@opencode/plugin/tui";
 import { createEffect, createSignal, For, onCleanup, Show } from "solid-js";
 import * as M from "./model";
