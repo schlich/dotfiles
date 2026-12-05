@@ -153,16 +153,28 @@ script, use valid Nushell syntax.
   job-log $"($S)/build.log" --cwd $workspace { nix build path:.#foo }
   ```
 
-  It runs the closure as a Nushell job, appends both streams of its
-  external commands to the log, saves the outcome in `LOG.done.nuon`, and
-  points `PST_FILE` at `LOG.status.jsonl`, so OSC 7501 reports from the
-  `pst` module reach the watcher. It also announces the job's start and end
-  on cross.stream, under the topic that `LOG.job.nuon` names. Do not
-  redirect inside the closure, and end it in an external command: the log
-  takes only text, so report a typed result with `pst report` rather than
-  returning a record.
+  It appends both streams of the closure's external commands to the log,
+  saves the outcome in `LOG.done.nuon`, and points `PST_FILE` at
+  `LOG.status.jsonl`, so OSC 7501 reports from the `pst` module reach the
+  watcher. It also announces the job's start and end on cross.stream,
+  under the topic that `LOG.job.nuon` names. Do not redirect inside the
+  closure, and end it in an external command: the log takes only text, so
+  report a typed result with `pst report` rather than returning a record.
 
-- A Nushell job is invisible to the harness: no task-panel entry and no
+  Where the Rex server runs, the job runs in a kept-open Rex terminal,
+  `job:LOG-NAME` in the Rex session `jobs`, which writes those files
+  itself, so it survives a restart of the harness or of this MCP server,
+  and `rex capture -s jobs -b job:LOG-NAME` shows its screen afterwards.
+  Only the closure's source reaches that terminal, with this session's
+  PATH: a closure that uses a captured variable or a command only this
+  session defines, such as `pst report`, runs as a Nushell job here
+  instead, which a restart ends. Write the values into the closure, or
+  pass them with `--cwd`, to keep a long job in Rex. The result's `mode`
+  is `rex` or `here`, and a `note` says why a job stayed here. `--rex`
+  fails rather than fall back, `--here` asks for a job here, and
+  `--memory-max 8G` caps a heavy build's memory in its own systemd scope.
+
+- A `job-log` job is invisible to the harness: no task-panel entry and no
   completion notice. When the harness provides the Monitor tool, start one
   for every job as soon as it is spawned, running `watch-job LOG` with
   `timeout_ms` at its maximum. The Monitor is the job's task in the panel
@@ -173,7 +185,8 @@ script, use valid Nushell syntax.
   `▶ ID: MSG` when a phase starts, `✓ ID DURATION` when it finishes,
   `✗ ID DURATION: MSG` when it fails, and `⏸ BLOCKED ID: MSG`. It ends
   with `✓ DONE exit 0 after DURATION` or `✗ DONE exit N after DURATION: ERROR` as soon as the job ends, or `✗ DONE lost: ...` when the process
-  that ran the job has exited. Indented `  · LINE` details give what a
+  that ran the job has exited; for a job in Rex, Rex says whether its
+  runner still runs. Indented `  · LINE` details give what a
   phase logged but did not report, such as the commits a rebase moved and
   their new parent, where a push went, the recovery point, and test
   totals, and `  · hooks: N passed, failed: NAME` tallies a preflight's

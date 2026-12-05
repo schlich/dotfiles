@@ -324,12 +324,16 @@ luvus quality gate and nixbot build.
   `nixbot/nix-build` on that exact commit, and fast-forwards `main` to it.
   The `main-checks` ruleset admits only a commit with both passed, reported
   by nixbot's own App, and GitHub refuses a push that is not a fast-forward.
-  It waits for homelab to build, so run it as a `job-log` job. When
+  It waits for homelab to build, so run it as a `job-log` job, which runs
+  in a Rex terminal and survives a harness restart as long as its closure
+  names no session variable (`job-log LOG --cwd DIR { luvus-deliver }`;
+  the result's `mode` is `rex`). When
   `luvus/integration` no longer contains `origin/main`, merge `origin/main`
   into it first.
 - Gating, merging, and delivering run themselves; the user has authorized
   this standing path, so a finished task needs no request to deliver it.
-  From a finished worktree, run `luvus-ship --task ID` as a `job-log` job:
+  From a finished worktree, run `luvus-ship --task ID` as a `job-log` job,
+  adding `--memory-max 10G` so its gate build cannot push asus out of memory:
   it runs prek, `luvus-jj sync`, and the gate, merges exactly the commit
   the gate passed into `luvus/integration` (aborting on a conflict), and
   marks the task done with a note naming both commits. On a host whose
