@@ -251,6 +251,34 @@ def main [script: path] {
   $env.LUVUS_DELIVER_PIPELINES = $gate_passed
   let bin = ($tmp | path join bin)
   mkdir $bin
+  # A Rex stub, so no case reaches the real Rex server. It lists REX_HOSTS
+  # as its hosts, fails to connect when REX_DOWN is set, and otherwise runs
+  # a session's command through the ssh stub, interleaving stderr and
+  # hard-wrapping the screen at 80 columns as a terminal capture would. It
+  # logs each session it starts and kills to REX_LOG.
+  let rex_screen = ($tmp | path join rex-screen)
+  [
+    "#!/bin/sh"
+    "while :; do case \"$1\" in -S|--timeout) shift 2 ;; *) break ;; esac; done"
+    "sub=\"$1\"; shift"
+    "case \"$sub\" in"
+    "  hosts) if [ -n \"$REX_HOSTS\" ]; then printf '{\"hosts\":[{\"host\":{\"label\":\"%s\"}}]}' \"$REX_HOSTS\"; else echo '{\"hosts\":[]}'; fi ;;"
+    "  new)"
+    "    if [ -n \"$REX_DOWN\" ]; then echo new-failed >> \"$REX_LOG\"; echo 'Error: dial tcp: connection refused' >&2; exit 1; fi"
+    "    echo new >> \"$REX_LOG\""
+    "    while [ \"$1\" != -- ]; do shift; done; shift"
+    "    script=\"$3\"; name=\"$4\"; shift 4"
+    $"    { echo 'Last login: noise before the command'; sh -c \"$script\" \"$name\" '($bin)/ssh' rex \"$@\"; } > '($rex_screen)' 2>&1"
+    $"    echo $? > '($rex_screen).code'"
+    "    echo '{\"session_id\":\"session:stub\",\"initial_windows\":[{\"block_ids\":[\"block:stub\"]}]}' ;;"
+    $"  wait) printf '{\"exit_code\":%s}\\n' \"$\(cat '($rex_screen).code'\)\" ;;"
+    $"  capture) fold -w 80 '($rex_screen)' ;;"
+    "  kill) echo kill >> \"$REX_LOG\" ;;"
+    "esac"
+  ] | str join "\n" | save ($bin | path join rex)
+  ^chmod +x ($bin | path join rex)
+  let rex_log = ($tmp | path join rex.log)
+  $env.REX_LOG = $rex_log
   # A honeycomb stub records what the delivery asks it to prune, and where,
   # and deletes PRUNE_DELETES, as pruning deletes a delivered task's worktree.
   let pruned = ($tmp | path join pruned)
@@ -382,6 +410,42 @@ def main [script: path] {
   $failures = ($failures | append (expect "a canary that reverts the delivery fails it after main moved" [($reverted.result.exit_code != 0) ($reverted.result.stderr | str contains "Switch no other host to it") $reverted.main] [true true $reverted.head]))
   let stages = (open --raw $ledger | lines | each { from json } | where head in [$deployed.head $reverted.head] | where stage in [delivered canary-failed] | get stage)
   $failures = ($failures | append (expect "the ledger records how the canary ended" $stages [delivered canary-failed]))
+  $failures = ($failures | append (expect "a canary Rex does not list is asked over ssh, without a Rex session" ($rex_log | path exists) false))
+
+  # A canary that Rex lists is asked through Rex, which needs no Tailscale
+  # SSH check, in a session it closes; ssh, which would refuse, is not used.
+  let ssh_stub = (open --raw ($bin | path join ssh))
+  # Tailscale SSH asking for its browser check, as on 2026-12-04: ssh fails
+  # unless the Rex stub runs it.
+  let ssh_check = (["#!/bin/sh" "[ \"$1\" = rex ] || { echo 'Tailscale SSH requires an additional check' >&2; exit 255; }"] | append ($ssh_stub | lines | skip 1) | str join "\n")
+  let rex_case = {|name: string, extra: record, ssh_works: bool, args: list|
+    rm --force $rex_log
+    (if $ssh_works { $ssh_stub } else { $ssh_check }) | save --force ($bin | path join ssh)
+    let head = (do $case $name { "hosts/shared.nix": $"{ shared = \"($name)\"; }\n" })
+    let result = (with-env ({ PATH: $path, CANARY_RAN: $head, CANARY_REVERTED: "", REX_HOSTS: homelab } | merge $extra) { do $run [--repo $repo --poll "1sec" ...$args] })
+    { head: $head, result: $result, log: (if ($rex_log | path exists) { open --raw $rex_log | lines } else { [] }) }
+  }
+  let through_rex = (do $rex_case canary-rex {} false [])
+  $failures = ($failures | append (expect "a canary Rex lists is asked through Rex, and each session is closed" [
+    $through_rex.result.exit_code ($through_rex.result.stdout | str contains "✓ canary-first: homelab deployed") ($through_rex.log | where $it == new | length) ($through_rex.log | where $it == kill | length)
+  ] [0 true 2 2]))
+  let rex_down = (do $rex_case canary-rex-down { REX_DOWN: "1" } true [])
+  $failures = ($failures | append (expect "a canary Rex cannot reach is asked over ssh instead" [
+    $rex_down.result.exit_code ($rex_down.result.stdout | str contains "✓ canary-first: homelab deployed") ($rex_down.log | uniq)
+  ] [0 true [new-failed]]))
+  let neither = (do $rex_case canary-unreachable { REX_DOWN: "1" } false [--timeout "4sec"])
+  $failures = ($failures | append (expect "a canary neither Rex nor ssh reaches is unreachable until the deadline" [
+    ($neither.result.exit_code != 0) ($neither.result.stdout + $neither.result.stderr | str contains "unreachable, Rex could not reach homelab")
+  ] [true true]))
+  # luvus-deliver hosts asks a Rex host through Rex too.
+  let hosts_rex = (with-env { PATH: $path, REX_HOSTS: homelab, CANARY_RAN: $neither.head, LUVUS_DELIVER_GENERATIONS: "" } {
+    rm --force $rex_log
+    do $run [hosts --repo $repo --json]
+  })
+  $failures = ($failures | append (expect "luvus-deliver hosts asks a Rex host through Rex" [
+    ($hosts_rex.stdout | from json | where host == homelab | get 0.state) (open --raw $rex_log | lines | uniq)
+  ] [behind [new kill]]))
+  $ssh_stub | save --force ($bin | path join ssh)
 
   # Run on the canary itself, the delivery asks it directly: its own
   # generation and deploy-reverts, which the stub's ssh would refuse.

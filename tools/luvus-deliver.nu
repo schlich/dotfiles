@@ -592,27 +592,106 @@ def mitigate-before [root: string, branch: string, verdict: record] {
   $verdict | merge { mitigations: $plan, outcomes: $outcomes }
 }
 
+# Seconds a command on another host may take, through Rex or ssh.
+const remote_limit = 60
+
+def last-line [text: string] { $text | str trim | lines | last 1 | get -o 0 | default "" }
+
+# The hosts this machine reaches through Rex, by label, as `rex hosts --json`
+# lists them: on a workstation, dotfiles.rex.hosts from
+# den/aspects/services/rex.nix. None when rex is missing or does not answer.
+def rex-hosts [] {
+  if (which rex | is-empty) { return [] }
+  let result = (^timeout --kill-after=5 20 rex hosts --json | complete)
+  if $result.exit_code != 0 { return [] }
+  try { $result.stdout | from json | get -o hosts | default [] | each {|h| $h.host?.label? } | compact } catch { [] }
+}
+
+# What a Rex terminal runs: the command, with its stdout and stderr
+# base64-encoded between markers and its exit status after them. A terminal
+# mixes the two streams and wraps long lines, and base64 survives both.
+const rex_wrapper = r#'out=$(mktemp); err=$(mktemp)
+"$@" >"$out" 2>"$err"; rc=$?
+printf '\n@@luvus-deliver:stdout@@\n'; base64 "$out"
+printf '@@luvus-deliver:stderr@@\n'; base64 "$err"
+printf '@@luvus-deliver:end@@ %s\n' "$rc"
+rm -f "$out" "$err"
+exit "$rc"'#
+
+# The text a wrapped command printed between two markers of a capture.
+def rex-section [lines: list<string>, from: string, to: string] {
+  let marks = ($lines | enumerate | where {|l| ($l.item | str trim) == $from or ($l.item | str trim | str starts-with $to) } | get index)
+  if ($marks | length) < 2 { return "" }
+  let text = ($lines | slice (($marks | first) + 1)..<($marks | get 1) | str join "" | str replace --all --regex '\s' '')
+  if ($text | is-empty) { "" } else { $text | decode base64 | decode utf-8 }
+}
+
+# Run a command on a Rex host in a session of its own, which it always
+# closes. `reached` is false when Rex could not start it there.
+def rex-run [host: string, args: list<string>] {
+  let rex = {|sub: list| ^timeout --kill-after=5 ($remote_limit + 15) rex -S $host ...$sub | complete }
+  let label = $"luvus-deliver-(random chars --length 8)"
+  let created = (do $rex [new $label --keep-open --json -- sh -c $rex_wrapper sh ...$args])
+  let ids = (try { $created.stdout | from json } catch { null })
+  if $created.exit_code != 0 or $ids == null {
+    if $created.exit_code == 0 { do $rex [kill $label] | ignore }
+    return { reached: false, detail: (last-line $created.stderr) }
+  }
+  let block = ($ids.initial_windows?.0?.block_ids?.0? | default "")
+  let waited = (do $rex [wait $block --for $"($remote_limit)s" --json])
+  let screen = (do $rex [capture -b $block --trim --unwrap])
+  do $rex [kill $ids.session_id] | ignore
+  let lines = ($screen.stdout | lines)
+  let end = ($lines | where {|l| $l | str trim | str starts-with "@@luvus-deliver:end@@" } | get -o 0)
+  if $end == null {
+    let why = (last-line $waited.stderr)
+    return { reached: true, stdout: "", stderr: $"no answer through Rex within ($remote_limit) seconds(if ($why | is-empty) { '' } else { $': ($why)' })", exit_code: 124 }
+  }
+  {
+    reached: true
+    stdout: (rex-section $lines "@@luvus-deliver:stdout@@" "@@luvus-deliver:stderr@@")
+    stderr: (rex-section $lines "@@luvus-deliver:stderr@@" "@@luvus-deliver:end@@")
+    exit_code: ($end | str trim | split row " " | last | into int)
+  }
+}
+
+# Run a command on `host` as `complete` reports it: here directly, on a Rex
+# host through Rex, which needs no Tailscale SSH check, and otherwise, or
+# when Rex cannot reach it, over ssh to `destination`.
+def remote-run [host: string, destination: string, args: list<string>] {
+  let here = ($env.LUVUS_DELIVER_HOST? | default (sys host | get hostname))
+  if $host == $here {
+    return (try { ^($args | first) ...($args | skip 1) | complete } catch {|err| { stdout: "", stderr: $err.msg, exit_code: 127 } })
+  }
+  mut why_not_rex = ""
+  if $host in (rex-hosts) {
+    let ran = (rex-run $host $args)
+    if $ran.reached { return ($ran | reject reached) }
+    $why_not_rex = $"Rex could not reach ($host) \(($ran.detail)\); "
+  }
+  # Quoted where needed, since the remote login shell parses the command line.
+  let quoted = ($args | each {|arg| if $arg =~ '^[A-Za-z0-9_./:=@+-]+$' { $arg } else { $"'($arg | str replace --all "'" "'\\''")'" } })
+  let result = (^timeout --kill-after=5 $remote_limit ssh -o BatchMode=yes -o ConnectTimeout=10 -o ServerAliveInterval=5 -o ServerAliveCountMax=2 $destination ...$quoted | complete)
+  if $result.exit_code != 0 and ($why_not_rex | is-not-empty) {
+    $result | update stderr $"($why_not_rex)ssh: ($result.stderr)"
+  } else {
+    $result
+  }
+}
+
 # The canary's view of `sha`: deployed once its recorded running system came
 # from that revision, or a later one that produced the same system; failed
 # once it reverted or rejected it; otherwise still waiting.
 def canary-state [host: string, destination: string, sha: string, since: string] {
-  # A delivery run on the canary itself asks it directly, not over ssh.
-  let here = ($env.LUVUS_DELIVER_HOST? | default (sys host | get hostname))
-  let ssh = if $host == $here {
-    {|args: list| ^($args | first) ...($args | skip 1 | each {|arg| $arg | str trim --char "'" }) | complete }
-  } else {
-    {|args: list| ^timeout --kill-after=5 60 ssh -o BatchMode=yes -o ConnectTimeout=10 -o ServerAliveInterval=5 -o ServerAliveCountMax=2 $destination ...$args | complete }
-  }
-  # Quoted, since the remote login shell parses the command line.
-  let reverts = (do $ssh [deploy-reverts --json --since $"'($since)'"])
-  if $reverts.exit_code != 0 { return { state: unreachable, detail: ($reverts.stderr | str trim | lines | last 1 | get -o 0 | default "") } }
+  let reverts = (remote-run $host $destination [deploy-reverts --json --since $since])
+  if $reverts.exit_code != 0 { return { state: unreachable, detail: (last-line $reverts.stderr) } }
   let reverted = (try { $reverts.stdout | from json | where {|row| $row.rev? == $sha } } catch { [] })
   if ($reverted | is-not-empty) {
     let row = ($reverted | last)
     return { state: failed, detail: $"($row.phase? | default 'watch') breached ($row.breached? | default [] | str join ', '); report ($row.report? | default '')" }
   }
-  let report = (do $ssh [generation --json])
-  if $report.exit_code != 0 { return { state: unreachable, detail: ($report.stderr | str trim | lines | last 1 | get -o 0 | default "") } }
+  let report = (remote-run $host $destination [generation --json])
+  if $report.exit_code != 0 { return { state: unreachable, detail: (last-line $report.stderr) } }
   let report = (try { $report.stdout | from json } catch { null })
   if $report == null { return { state: waiting, detail: "no report" } }
   let source = ($report.source? | default {})
@@ -692,20 +771,15 @@ def wanted-closures [root: string, rev: string, hosts: list<string>] {
   $result.stdout | from json
 }
 
-# What `generation --json` reports on a host: here directly, elsewhere over
-# ssh. Tests replace it with LUVUS_DELIVER_GENERATIONS, a JSON file of each
+# What `generation --json` reports on a host, as remote-run reaches it.
+# Tests replace it with LUVUS_DELIVER_GENERATIONS, a JSON file of each
 # host's report, where a missing host is unreachable.
 def running-on [host: string, destination: string] {
   if ($env.LUVUS_DELIVER_GENERATIONS? | is-not-empty) {
     let report = (open $env.LUVUS_DELIVER_GENERATIONS | get -o $host)
     return (if $report == null { { error: "unreachable (fixture)" } } else { $report })
   }
-  let here = ($env.LUVUS_DELIVER_HOST? | default (sys host | get hostname))
-  let result = if $host == $here {
-    ^generation --json --offline | complete
-  } else {
-    ^timeout --kill-after=5 60 ssh -o BatchMode=yes -o ConnectTimeout=10 $destination generation --json --offline | complete
-  }
+  let result = (remote-run $host $destination [generation --json --offline])
   if $result.exit_code != 0 {
     return { error: ($result.stderr | str trim | lines | last 1 | get -o 0 | default $"exit ($result.exit_code)") }
   }
