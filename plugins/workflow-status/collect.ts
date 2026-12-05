@@ -1,14 +1,16 @@
-// Collectors for the workflow-status plugin. Each source of state is read from
-// the program or file it lives in, on a schedule that tightens while something
-// is in flight, and again on the file-system events that signal a change. A
-// hub starts its collectors when the first view needs it and stops them
-// shortly after the last view goes.
+// Collectors for the workflow-status plugin, run by its server part (index.ts)
+// inside the OpenCode server. Each source of state is read from the program or
+// file it lives in, on a schedule that tightens while something is in flight,
+// and again on the file-system events that signal a change. A hub starts its
+// collectors when the first location watches it and stops them shortly after
+// the last one goes; it announces each change, and each notice, to every
+// location that watches it.
 import { watch } from "node:fs";
 import { open, readdir, readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import path from "node:path";
-import { createSignal, type Accessor } from "solid-js";
-import * as M from "./model";
+import * as M from "./shared/model";
+import type { HostState, Notice, RepoState, Section } from "./shared/rpc";
 import tools, { switchRepository } from "./tools";
 
 // Read-only probes: no index lock, prompts, pagers, or color.
@@ -156,21 +158,60 @@ async function lines(
   }
 }
 
-export interface Section<T> {
-  readonly data?: T;
-  readonly error?: string;
-  /** When data last arrived. */
-  readonly updated?: number;
-  readonly loading: boolean;
+/** A hub's news: its state moved, or something a person should hear about. */
+export type HubEvent =
+  | { readonly type: "changed" }
+  | { readonly type: "notice"; readonly notice: Notice };
+
+export type Listener = (event: HubEvent) => void;
+
+type Notify = (notice: Omit<Notice, "id">) => void;
+
+/** A hub's listeners, and the `notify` its collectors call. */
+function emitter() {
+  const listeners = new Set<Listener>();
+  const emit = (event: HubEvent) => {
+    for (const listener of [...listeners])
+      try {
+        listener(event);
+      } catch {
+        // One location's failure is not another's.
+      }
+  };
+  return {
+    on(listener: Listener): () => void {
+      listeners.add(listener);
+      return () => void listeners.delete(listener);
+    },
+    changed: () => emit({ type: "changed" }),
+    // One id for every location that hears it, so a front end shows it once.
+    notify: ((notice) =>
+      emit({
+        type: "notice",
+        notice: { ...notice, id: crypto.randomUUID() },
+      })) as Notify,
+  };
 }
 
-export interface Notice {
-  readonly variant: "error" | "warning" | "success" | "info";
-  readonly title: string;
-  readonly message: string;
+/**
+ * A value a hub publishes, as `[get, set]` like a Solid signal, but without
+ * Solid, which the server does not run. Setting it announces the change.
+ */
+function cell<T extends object>(
+  initial: T,
+  changed: () => void,
+): [() => T, (next: T | ((previous: T) => T)) => void] {
+  let value = initial;
+  return [
+    () => value,
+    (next) => {
+      // A section is a plain object, never a function.
+      value =
+        typeof next === "function" ? (next as (previous: T) => T)(value) : next;
+      changed();
+    },
+  ];
 }
-
-export type Notify = (notice: Notice) => void;
 
 interface Poller {
   /** Runs the task after `delay`, unless a run is already due sooner. */
@@ -459,19 +500,20 @@ async function ciTarget(
 }
 
 export interface RepoHub {
-  readonly vcs: Accessor<Section<M.VcsData>>;
-  readonly ci: Accessor<Section<M.CiView>>;
-  readonly tasks: Accessor<Section<M.TaskView>>;
+  readonly state: () => RepoState;
+  readonly on: (listener: Listener) => () => void;
   readonly refresh: (section?: "vcs" | "ci" | "tasks") => void;
   readonly dispose: () => void;
 }
 
-function createRepoHub(directory: string, notify: Notify): RepoHub {
-  const [vcs, setVcs] = createSignal<Section<M.VcsData>>({ loading: true });
-  const [ci, setCi] = createSignal<Section<M.CiView>>({ loading: true });
-  const [tasks, setTasks] = createSignal<Section<M.TaskView>>({
-    loading: true,
-  });
+function createRepoHub(directory: string): RepoHub {
+  const { on, changed, notify } = emitter();
+  const [vcs, setVcs] = cell<Section<M.VcsData>>({ loading: true }, changed);
+  const [ci, setCi] = cell<Section<M.CiView>>({ loading: true }, changed);
+  const [tasks, setTasks] = cell<Section<M.TaskView>>(
+    { loading: true },
+    changed,
+  );
   const unwatch: Array<() => void> = [];
   let disposed = false;
 
@@ -657,9 +699,8 @@ function createRepoHub(directory: string, notify: Notify): RepoHub {
   taskPoller.poke(0);
 
   return {
-    vcs,
-    ci,
-    tasks,
+    state: () => ({ vcs: vcs(), ci: ci(), tasks: tasks() }),
+    on,
     refresh(section) {
       if (section === undefined || section === "vcs") vcsPoller.poke(0);
       if (section === undefined || section === "ci") ciPoller.poke(0);
@@ -680,11 +721,8 @@ function createRepoHub(directory: string, notify: Notify): RepoHub {
 const SWITCH = "/var/lib/nixos-switch-main";
 
 export interface HostHub {
-  /** `job-log` and ci MCP jobs, from cross.stream. */
-  readonly jobs: Accessor<Section<readonly M.Job[]>>;
-  /** Claude Code's background tasks, from the Fieldnotes records. */
-  readonly claude: Accessor<Section<readonly M.Job[]>>;
-  readonly deploy: Accessor<Section<M.DeployState>>;
+  readonly state: () => HostState;
+  readonly on: (listener: Listener) => () => void;
   readonly refresh: (section?: "jobs" | "deploy") => void;
   readonly dispose: () => void;
 }
@@ -731,16 +769,20 @@ async function jobResult(
   return Number.isFinite(exit) ? { exit_code: exit } : undefined;
 }
 
-function createHostHub(notify: Notify): HostHub {
-  const [jobs, setJobs] = createSignal<Section<readonly M.Job[]>>({
-    loading: true,
-  });
-  const [claude, setClaude] = createSignal<Section<readonly M.Job[]>>({
-    loading: true,
-  });
-  const [deploy, setDeploy] = createSignal<Section<M.DeployState>>({
-    loading: true,
-  });
+function createHostHub(): HostHub {
+  const { on, changed, notify } = emitter();
+  const [jobs, setJobs] = cell<Section<readonly M.Job[]>>(
+    { loading: true },
+    changed,
+  );
+  const [claude, setClaude] = cell<Section<readonly M.Job[]>>(
+    { loading: true },
+    changed,
+  );
+  const [deploy, setDeploy] = cell<Section<M.DeployState>>(
+    { loading: true },
+    changed,
+  );
   const known = new Map<string, M.Job>();
   const labelled = new Set<string>();
   // Jobs this hub saw running with a live owner: only their ends are news. A
@@ -992,9 +1034,8 @@ function createHostHub(notify: Notify): HostHub {
   deployPoller.poke(0);
 
   return {
-    jobs,
-    claude,
-    deploy,
+    state: () => ({ jobs: jobs(), claude: claude(), deploy: deploy() }),
+    on,
     refresh(section) {
       if (section === undefined || section === "jobs") {
         enrichPoller.poke(0);
@@ -1024,12 +1065,9 @@ export interface Lease<T> {
 export interface Hubs {
   readonly repo: (directory: string) => Lease<RepoHub>;
   readonly host: () => Lease<HostHub>;
-  /** OpenCode finished something that may have moved the repositories in view. */
-  readonly activity: () => void;
-  readonly dispose: () => void;
 }
 
-// A hub outlives its last view this long, so switching sessions does not restart it.
+// A hub outlives its last watcher this long, so switching sessions does not restart it.
 const LINGER = 30_000;
 
 interface Entry<T> {
@@ -1038,7 +1076,7 @@ interface Entry<T> {
   timer?: ReturnType<typeof setTimeout>;
 }
 
-export function createHubs(notify: Notify): Hubs {
+function createHubs(): Hubs {
   const repos = new Map<string, Entry<RepoHub>>();
   let host: Entry<HostHub> | undefined;
 
@@ -1070,7 +1108,7 @@ export function createHubs(notify: Notify): Hubs {
     repo(directory) {
       let entry = repos.get(directory);
       if (!entry) {
-        entry = { hub: createRepoHub(directory, notify), refs: 0 };
+        entry = { hub: createRepoHub(directory), refs: 0 };
         repos.set(directory, entry);
       }
       const current = entry;
@@ -1079,83 +1117,25 @@ export function createHubs(notify: Notify): Hubs {
       });
     },
     host() {
-      if (!host) host = { hub: createHostHub(notify), refs: 0 };
+      if (!host) host = { hub: createHostHub(), refs: 0 };
       const current = host;
       return lease(current, () => {
         if (host === current) host = undefined;
       });
     },
-    activity() {
-      for (const entry of repos.values()) entry.hub.refresh("vcs");
-    },
-    dispose() {
-      for (const entry of repos.values()) {
-        clearTimeout(entry.timer);
-        entry.hub.dispose();
-      }
-      repos.clear();
-      if (host) {
-        clearTimeout(host.timer);
-        host.hub.dispose();
-        host = undefined;
-      }
-    },
   };
 }
 
-// ---- Actions ---------------------------------------------------------------
+// The server loads the plugin once per location; every location shares one
+// registry, so the host's collectors run once however many directories are
+// watched. It is keyed by this file's path: another version of the plugin
+// lives at another store path and keeps its own.
+const REGISTRY = Symbol.for(
+  `dotfiles.workflow-status:${new URL(import.meta.url).pathname}`,
+);
 
-/** Opens a URL in the desktop's browser; over SSH there is none, and the caller copies it instead. */
-export function openUrl(url: string): boolean {
-  if (!process.env.WAYLAND_DISPLAY && !process.env.DISPLAY) return false;
-  try {
-    Bun.spawn([tools.xdgOpen, url], {
-      stdin: "ignore",
-      stdout: "ignore",
-      stderr: "ignore",
-    }).unref();
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-/** Copies through OpenTUI's clipboard (the host's, and OSC 52 to the terminal), or else wl-copy. */
-export async function copyText(
-  renderer: unknown,
-  value: string,
-): Promise<boolean> {
-  try {
-    const core = (await import("@opentui/core")) as Record<string, any>;
-    const clipboard = core.createClipboard({
-      host: core.createHostClipboard(),
-      terminal: core.createRendererClipboardAdapter(renderer),
-    });
-    try {
-      const result = await clipboard.writeText(value.replaceAll("\0", ""), {
-        destination: "all-available",
-        selection: "clipboard",
-      });
-      if (
-        result?.host?.status === "written" ||
-        result?.terminal?.status === "attempted"
-      )
-        return true;
-    } finally {
-      await clipboard.dispose?.();
-    }
-  } catch {
-    // Fall through to wl-copy.
-  }
-  if (!process.env.WAYLAND_DISPLAY) return false;
-  try {
-    const child = Bun.spawn([tools.wlCopy], {
-      stdin: new Response(value),
-      stdout: "ignore",
-      stderr: "ignore",
-    });
-    return (await child.exited) === 0;
-  } catch {
-    return false;
-  }
+/** The server process's hubs. */
+export function hubs(): Hubs {
+  const global = globalThis as unknown as Record<symbol, Hubs | undefined>;
+  return (global[REGISTRY] ??= createHubs());
 }
