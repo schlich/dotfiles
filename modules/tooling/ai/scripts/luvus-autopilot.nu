@@ -7,7 +7,8 @@
 # part and carries no `auto off` itself. For those tasks the watcher:
 #   - starts a `queued` task whose deps are all `merged`, oldest first, while
 #     fewer than CAP tasks are `running` or `review` and its paths overlap no
-#     other task's lease;
+#     other task's lease, with the agent its newest `agent NAME` note names
+#     (luvus-issue writes one) or else AGENT;
 #   - merges a `done` task into luvus/integration with `luvus task merge`;
 #   - reports, and never retries, a task in `review`, `blocked`, or `failed`.
 #
@@ -82,6 +83,16 @@ def marker [task: record]: nothing -> any {
     | each {|n| $n | str trim | str lowercase }
     | where {|n| $n in ['auto' 'auto off'] })
   if ($marks | is-empty) { null } else if ($marks | last) == 'auto' { 'on' } else { 'off' }
+}
+
+# The agent to start the task with: its newest `agent NAME` note (as
+# luvus-issue writes), or AGENT.
+export def task-agent [task: record]: nothing -> string {
+  let named = ($task.notes? | default [] | where {|n| ($n | describe) == 'string' }
+    | each {|n| $n | str trim }
+    | parse --regex '^agent (?<agent>\S+)$'
+    | get agent)
+  if ($named | is-empty) { $AGENT } else { $named | last }
 }
 
 def dep-ids [task: record]: nothing -> list<string> {
@@ -204,6 +215,9 @@ export def plan [tasks: list<any>, leases: list<any>, --cap: int = 6, --paused, 
     active: $active
     eligible: ($eligible | get id)
     starts: (if $paused { [] } else { $starts })
+    start_agents: (if $paused { [] } else {
+      $starts | each {|id| { id: $id, agent: (task-agent ($tasks | where id == $id | first)) } }
+    })
     merges: (if $paused { [] } else {
       $tasks | where status == 'done' | where {|t| $t.id in $opted or $t.id in $gated.merges } | sort-by created id | get id
     })
@@ -430,8 +444,9 @@ def ensure-module [dir: string] {
 }
 
 def act-start [id: string, task: record] {
-  log $"starting ($id)"
-  let args = ([$id --agent $AGENT] | append (if ($task.project?.workspace_id? != null) { [--workspace-id $task.project.workspace_id] } else { [] }))
+  let agent = (task-agent $task)
+  log $"starting ($id) with ($agent)"
+  let args = ([$id --agent $agent] | append (if ($task.project?.workspace_id? != null) { [--workspace-id $task.project.workspace_id] } else { [] }))
   let r = (^$TASK_START ...$args | complete)
   record-event start { task: $id, title: ($task.title? | default ''), ok: ($r.exit_code == 0), detail: ($r.stderr | str trim) }
   if $r.exit_code != 0 { log $"start ($id) failed; will retry on a later event: ($r.stderr | str trim)" }

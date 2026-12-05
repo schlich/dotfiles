@@ -181,6 +181,25 @@ let
       (builtins.readFile ../../../tools/luvus-ship.nu)
   );
 
+  # A GitHub issue as a luvus task, claimed on GitHub and worked with
+  # jj-graph's workflow (tools/luvus-issue.nu).
+  luvusIssue = pkgs.writeNuScriptBin "luvus-issue" (
+    builtins.replaceStrings
+      [
+        "@luvus@"
+        "@taskStart@"
+        "@gate@"
+        "@agent@"
+      ]
+      [
+        (lib.getExe luvus)
+        "${luvusTaskStart}/bin/luvus-task-start"
+        defaultGate
+        cfg.issues.agent
+      ]
+      (builtins.readFile ../../../tools/luvus-issue.nu)
+  );
+
   # Luvus Web prints a one-use pairing link at start. The unit writes its
   # output to a file in the owner-only runtime directory, kept out of the
   # journal, and this prints the link from it.
@@ -313,6 +332,35 @@ in
           How long luvus/integration must stay put before it is delivered, so
           tasks merged together are delivered together. A Nushell duration.
         '';
+      };
+    };
+  };
+
+  options.dotfiles.luvus.issues = {
+    agent = lib.mkOption {
+      type = lib.types.str;
+      default = "opencode";
+      description = ''
+        The agent luvus-issue starts on an issue, and names in the task's
+        `agent` note for the autopilot. OpenCode carries jj-graph's plugin,
+        whose tools the workflow uses.
+      '';
+    };
+    sync = {
+      enable = lib.mkEnableOption ''
+        claiming the open GitHub issues of `repository` labelled agent-ready
+        as luvus tasks every `interval` (`luvus-issue sync`), for the
+        autopilot to start. Enable it on one host, beside the autopilot'';
+      repository = lib.mkOption {
+        type = lib.types.str;
+        default = config.dotfiles.paths.dotfiles;
+        defaultText = lib.literalExpression "config.dotfiles.paths.dotfiles";
+        description = "The checkout whose GitHub repository's issues are claimed.";
+      };
+      interval = lib.mkOption {
+        type = lib.types.str;
+        default = "15min";
+        description = "How long to wait between looks at the issues, as systemd reads a time span.";
       };
     };
   };
@@ -474,6 +522,7 @@ in
         # task workspace, so it is installed either way.
         luvusJj
         luvusShip
+        luvusIssue
       ]
       ++ lib.optionals cfg.autopilot.enable [
         luvusAutopilot
@@ -571,6 +620,39 @@ in
         };
       };
 
+      assertions = [
+        {
+          assertion = cfg.issues.sync.enable -> cfg.autopilot.enable;
+          message = "dotfiles.luvus.issues.sync leaves the tasks it makes to the autopilot; enable dotfiles.luvus.autopilot too.";
+        }
+      ];
+
+      # Issues labelled agent-ready become tasks marked for the autopilot,
+      # which starts them with the agent their note names. Each look claims
+      # at most what keeps the board at six open tasks.
+      systemd.user.services.luvus-issue-sync = lib.mkIf cfg.issues.sync.enable {
+        Unit = {
+          Description = "Claim GitHub issues labelled agent-ready as luvus tasks";
+          After = [ "luvus.service" ];
+        };
+        Service = {
+          Type = "oneshot";
+          WorkingDirectory = cfg.issues.sync.repository;
+          ExecStart = "${luvusIssue}/bin/luvus-issue sync";
+          # gh reads and claims the issues with the user's own login.
+          Environment = [ "PATH=${lib.makeBinPath [ pkgs.gh ]}:${autopilotPath}" ];
+        };
+      };
+      systemd.user.timers.luvus-issue-sync = lib.mkIf cfg.issues.sync.enable {
+        Unit.Description = "Look for GitHub issues labelled agent-ready";
+        Timer = {
+          OnBootSec = "5min";
+          OnUnitInactiveSec = cfg.issues.sync.interval;
+          RandomizedDelaySec = "1min";
+        };
+        Install.WantedBy = [ "timers.target" ];
+      };
+
       # The server keeps a linked module across restarts; this links the
       # provider at first and again whenever a generation moves it, which
       # changes the unit and so restarts it.
@@ -609,13 +691,15 @@ in
           '';
 
       # The watcher's merge and delivery decisions against fixture boards,
-      # without a server, and luvus-ship parsed.
+      # without a server, luvus-issue's claims and briefing likewise, and
+      # luvus-ship parsed.
       dotfiles.tooling.checks.luvus-autopilot =
         pkgs.runCommand "luvus-autopilot-check" { nativeBuildInputs = [ pkgs.nushell ]; }
           ''
             export HOME="$TMPDIR/home"
             mkdir -p "$HOME"
             nu --no-config-file ${../../tooling/ai/tests/luvus-autopilot.nu} ${autopilotScript}
+            nu --no-config-file ${../../../tests/luvus-issue.nu} ${../../../tools/luvus-issue.nu}
             nu --no-config-file -c "nu-check --debug ${../../../tools/luvus-ship.nu}"
             touch "$out"
           '';

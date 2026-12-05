@@ -83,6 +83,9 @@ def main [script: string] {
     ["opts in tasks downstream of a marked one"
       [(task t1 running --notes $auto) (task t2 merged --deps [t1]) (task t3 queued --deps [t2]) (task t4 queued)] [] []
       { opted: [t1 t2 t3], starts: [t3] }]
+    ["starts each task with the agent its newest agent note names"
+      [(task t1 queued --notes [auto 'agent codex' 'agent opencode']) (task t2 queued --notes $auto)] [] []
+      { starts: [t1 t2], start_agents: [{ id: t1, agent: opencode } { id: t2, agent: claude }] }]
     ["leaves unmarked tasks alone"
       [(task t1 merged) (task t2 queued --deps [t1]) (task t3 done)] [] []
       { opted: [], starts: [], merges: [] }]

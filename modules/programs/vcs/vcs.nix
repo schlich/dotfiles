@@ -217,10 +217,18 @@ in
     # without that remote.
     "--scope" = [
       {
-        "--when".repositories = [ config.dotfiles.paths.dotfiles ];
+        # The checkout and its luvus task workspaces (~/.luvus/worktrees,
+        # named after the checkout's directory).
+        "--when".repositories = [
+          config.dotfiles.paths.dotfiles
+          "~/.luvus/worktrees/${baseNameOf config.dotfiles.paths.dotfiles}"
+        ];
         git.push = "origin";
         git.fetch = "origin";
         revset-aliases."trunk()" = "main@origin";
+        # What jj-graph's verify_stack runs in each revision: the formatting
+        # and lint hooks. luvus-ship still runs the full gate.
+        jjr.verify-command = "prek run --all-files";
       }
     ];
   };

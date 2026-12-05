@@ -52,6 +52,9 @@
                 repositories = lib.optional home.host.services.luvusDeliver config.dotfiles.paths.dotfiles;
                 deliver.enable = home.host.services.luvusDeliver;
               };
+              # The delivering host also picks up issues labelled
+              # agent-ready, so only one host claims them.
+              dotfiles.luvus.issues.sync.enable = home.host.services.luvusDeliver;
             };
         }
       )
