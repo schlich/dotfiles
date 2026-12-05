@@ -3,8 +3,8 @@ type: plan
 description: Replace GitHub Actions, nixbot, the main-checks ruleset, and GitHub pull requests and issues with Tangled's self-hosted knot and spindle on homelab.
 created: 2026-12-05
 generated:
-  by: claude-code/opus-5.5
-  at: 2026-12-05T16:20:00Z
+  by: antigravity/gemini-4-neon-medium
+  at: 2026-12-05T19:54:00Z
 sources:
 - id: tangled-module
   resource: tangled:nix/modules/spindle.nix
@@ -33,7 +33,9 @@ are in [Tangled trunk](../architecture/tangled-trunk.md); the operating guide is
 - [x] `tangled` input in the `builds` group in place of `nixbot`.
 - [x] `modules/nixos/builds/tangled.nix`: knot-rs on its own tailnet node,
   spindle with a 10 GiB, 6-vCPU, 96 GiB guest, Harmonia reads, daemon uploads,
-  3-hour timeout, and its Funnel on homelab's 443.
+  3-hour timeout, and tailnet-only Tailscale Serve on homelab's 443 (with
+  `http.block_private_addresses = false`, `server.dev = true`, and
+  `IDRESOLVER_DEV=1` for MagicDNS).
 - [x] `hosts/homelab/tangled.nix` names the identities everything reads.
 - [x] Remove nixbot: module, App IDs, secrets, `nixbot.toml`, `nixbot-register`,
   and their checks.
@@ -53,12 +55,14 @@ are in [Tangled trunk](../architecture/tangled-trunk.md); the operating guide is
 
 ### Task 3: Go live (owner)
 
-- [ ] Pause homelab's autopilot, then deliver t113 through the GitHub path it
+- [x] Pause homelab's autopilot, then deliver t113 through the GitHub path it
   replaces.
-- [ ] Knot node's Tailscale login and funnel attribute; back up the knot's
+- [ ] Deliver tailnet-only Serve + `tangled` `nixos-26.05` `nixpkgs` fix so
+  homelab builds `hydrant-ffi` and switches to knot-rs + spindle.
+- [ ] Verify knot node's Tailscale login (Serve, no Funnel); back up the knot's
   master key and the spindle's key; add homelab's key to the account.
-- [ ] Register the knot and spindle on tangled.org; create or move `dotfiles` to
-  the knot with the homelab spindle.
+- [ ] Create or move `dotfiles` on `knot.tail338351.ts.net` with the homelab
+  spindle.
 - [ ] Point `origin` at the knot and add the `github` mirror remote, on asus and
   homelab.
 - [ ] A `gate` run passes on `luvus/integration`; resume the autopilot.

@@ -3,9 +3,8 @@
 # push. The spindle's `gate` workflow builds gateChecks, and luvus-deliver
 # moves main only to a commit it passed (docs/delivery/tangled.md).
 #
-# Both register on tangled.org under the owner in hosts/homelab/tangled.nix,
-# which verifies them over HTTPS, so each is published through Tailscale
-# Funnel: the knot on its own tailnet node, the spindle on homelab's name.
+# Both are published privately to the tailnet through Tailscale Serve: the
+# knot on its own tailnet node, the spindle on homelab's name.
 {
   config,
   inputs,
@@ -26,8 +25,8 @@ let
   knotSsh = "127.0.0.1:${toString tangled.knot.sshPort}";
   # A second tailscaled beside homelab's own, so the knot's did:web identity
   # is its own name. Userspace networking keeps it off the kernel's routing
-  # tables, which the first tailscaled owns; it proxies Funnel traffic and
-  # inbound tailnet connections to loopback, so no firewall port opens.
+  # tables, which the first tailscaled owns; it proxies tailnet HTTPS (Serve)
+  # and inbound tailnet SSH connections to loopback, so no firewall port opens.
   knotTailscaleState = "/var/lib/tailscale-knot";
   knotSocket = "/run/tailscale-knot/tailscaled.sock";
   knotTailscale = "${pkgs.tailscale}/bin/tailscale --socket=${knotSocket}";
@@ -87,7 +86,7 @@ in
     }
     {
       assertion = tangled.spindle.host == config.dotfiles.fleet.fqdn;
-      message = "hosts/homelab/tangled.nix: spindle.host must be ${config.dotfiles.fleet.fqdn}, where its Funnel publishes it.";
+      message = "hosts/homelab/tangled.nix: spindle.host must be ${config.dotfiles.fleet.fqdn}, where its Serve endpoint publishes it.";
     }
   ];
 
@@ -99,17 +98,27 @@ in
     settings = {
       server = {
         hostname = tangled.knot.host;
-        # The first admin is the owner the knot advertises; it must be the
-        # account that registers the knot on tangled.org.
+        # The first admin is the owner the knot advertises.
         admins = [ tangled.owner ];
         listen_addr = knotListen;
         ssh_listen_addr = knotSsh;
       };
       atproto.plc_directory = "https://plc.directory";
       contact.email = tangled.contact;
+      # The spindle's MagicDNS address is in 100.64.0.0/10, which knot-rs
+      # blocks by default.
+      http.block_private_addresses = false;
       # jj's Git backend cannot read SHA-256 repositories, and the GitHub
       # mirror cannot receive them.
       git.object_format = "sha1";
+      # Tailscale Serve terminates TLS and proxies from loopback.
+      xrpc = {
+        trusted_proxy_header = "x-forwarded-for";
+        trusted_proxies = [
+          "127.0.0.1"
+          "::1"
+        ];
+      };
     };
   };
 
@@ -153,11 +162,11 @@ in
   };
 
   # Logs the node in (with the auth key while it exists, from saved state
-  # afterwards) and publishes the knot on https://${tangled.knot.host}.
-  # Funnel needs the tailnet's funnel node attribute for this node; until the
-  # key and the attribute exist this unit fails without affecting the knot.
-  systemd.services.tailscale-knot-funnel = {
-    description = "Tailscale Funnel for the Tangled knot";
+  # afterwards) and serves the knot privately on https://${tangled.knot.host}.
+  # When the node still needs login and no auth key exists yet, skip cleanly
+  # so homelab's staged canary switch never reverts on a missing key.
+  systemd.services.tailscale-knot-serve = {
+    description = "Tailscale Serve for the Tangled knot";
     wantedBy = [ "multi-user.target" ];
     after = [
       "tailscaled-knot.service"
@@ -171,16 +180,33 @@ in
       Restart = "on-failure";
       RestartSec = "10s";
       TimeoutStartSec = "2min";
-      ExecStop = "${knotTailscale} funnel reset";
+      ExecStop = "${knotTailscale} serve reset";
     };
     script = ''
+      until [ -S "${knotSocket}" ]; do
+        sleep 0.5
+      done
+      state=""
+      for _ in $(seq 1 20); do
+        state=$(${knotTailscale} status --json 2>/dev/null | ${pkgs.jq}/bin/jq -r '.BackendState // empty' || true)
+        case "$state" in
+          "" | "NoState" | "Starting") sleep 0.5 ;;
+          *) break ;;
+        esac
+      done
       key=${knotSecrets}/tailscale-authkey
-      if [ -e "$key" ]; then
-        ${knotTailscale} up --hostname=${tangled.knot.node} --accept-dns=false --auth-key="file:$key"
+      if [ "$state" = "NeedsLogin" ] || [ "$state" = "NoState" ] || [ -z "$state" ]; then
+        if [ -e "$key" ]; then
+          ${knotTailscale} up --hostname=${tangled.knot.node} --accept-dns=false --auth-key="file:$key"
+        else
+          echo "tailscale-knot needs login (state: ''${state:-unknown}) and $key is absent; skipping Serve setup" >&2
+          exit 0
+        fi
       else
         ${knotTailscale} up --hostname=${tangled.knot.node} --accept-dns=false
       fi
-      ${knotTailscale} funnel --bg http://${knotListen}
+      ${knotTailscale} funnel reset >/dev/null 2>&1 || true
+      ${knotTailscale} serve --bg --https=443 http://${knotListen}
     '';
   };
 
@@ -192,10 +218,15 @@ in
       inherit (tangled) owner;
       hostname = tangled.spindle.host;
       listenAddr = "127.0.0.1:${toString spindlePort}";
+      # Reaching the knot's MagicDNS address (100.64.0.0/10) requires dev mode
+      # in the pinned spindle, which also relaxes microVM network restrictions;
+      # admission stays closed to the owner's DID.
+      dev = true;
       # Only the owner's repositories run here.
       admission = "closed";
       # One guest at a time: it takes 10 GiB of homelab's 15.
       maxJobCount = 1;
+      priorityKnots = [ tangled.knot.host ];
     };
     # Logs stay on homelab's disk.
     artifactStores.s3.bucket = "";
@@ -241,6 +272,10 @@ in
     };
   };
 
+  # Service authentication resolves the knot's did:web through idresolver,
+  # whose SSRF dialer lifts its private-IP block only with IDRESOLVER_DEV=1.
+  systemd.services.spindle.environment.IDRESOLVER_DEV = "1";
+
   systemd.services.spindle-key = {
     description = "Create the Tangled spindle's did:web key";
     wantedBy = [ "spindle.service" ];
@@ -255,16 +290,15 @@ in
     '';
   };
 
-  # tangled.org verifies the spindle and the knot notifies it of pushes at
-  # https://${tangled.spindle.host}, which only this Funnel publishes. It
-  # waits for tailscaled's backend, which a switch that changes the tailscale
-  # package restarts, and retries if that wait times out at boot.
+  # Serve, not Funnel: only tailnet devices (including the knot and
+  # luvus-deliver) reach https://${tangled.spindle.host}. Clear any leftover
+  # Funnel rule on 443 from nixbot before publishing privately.
   dotfiles.tailscale.https.spindle = {
     port = 443;
-    funnel = true;
+    funnel = false;
   };
-  systemd.services.spindle-funnel = {
-    description = "Tailscale Funnel for the Tangled spindle";
+  systemd.services.spindle-serve = {
+    description = "Tailscale Serve for the Tangled spindle";
     wantedBy = [ "multi-user.target" ];
     after = [
       "network-online.target"
@@ -281,9 +315,12 @@ in
       Restart = "on-failure";
       RestartSec = "10s";
       TimeoutStartSec = "2min";
-      ExecStartPre = config.dotfiles.tailscale.waitForBackend;
-      ExecStart = "${config.dotfiles.tailscale.serve} funnel --bg --https=${toString config.dotfiles.tailscale.https.spindle.port} ${toString spindlePort}";
-      ExecStop = "${config.dotfiles.tailscale.serve} funnel --https=${toString config.dotfiles.tailscale.https.spindle.port} off";
+      ExecStartPre = [
+        config.dotfiles.tailscale.waitForBackend
+        "-${config.dotfiles.tailscale.serve} funnel --https=${toString config.dotfiles.tailscale.https.spindle.port} off"
+      ];
+      ExecStart = "${config.dotfiles.tailscale.serve} serve --bg --https=${toString config.dotfiles.tailscale.https.spindle.port} ${toString spindlePort}";
+      ExecStop = "${config.dotfiles.tailscale.serve} serve --https=${toString config.dotfiles.tailscale.https.spindle.port} off";
     };
   };
 }

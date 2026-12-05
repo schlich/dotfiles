@@ -69,6 +69,10 @@ commit on `main` the gate never judged.
   to do and the fleet substitutes the results like any other homelab build.
 - Admission is closed: only the owner's repositories run here. The daemon
   upload trusts the guest with homelab's store, which is safe only for that.
+- Because the knot's MagicDNS address is in `100.64.0.0/10`, the spindle runs
+  with `server.dev = true` and `IDRESOLVER_DEV=1` (closed admission keeps only
+  the owner's repos runnable, though dev mode also relaxes microVM private
+  network egress).
 - The gate evaluates with one worker that restarts past 6 GiB; a Den host
   evaluation peaks near that.
 
@@ -80,9 +84,11 @@ timeout, the Harmonia cache, and the self-hosted knot address each of those.
 ## The knot
 
 - knot-rs, as its own tailnet node `knot` with its own userspace tailscaled,
-  so its `did:web` identity does not depend on homelab's name. Funnel
-  publishes its HTTPS on 443; git over ssh answers on the tailnet only, on
-  2223, because homelab's OpenSSH holds 22 and 2222.
+  so its `did:web` identity does not depend on homelab's name. Tailscale
+  Serve publishes its HTTPS privately on 443 on the tailnet (never Funnel);
+  git over ssh answers on the tailnet on 2223, because homelab's OpenSSH
+  holds 22 and 2222. `http.block_private_addresses = false` lets the knot
+  notify the spindle over MagicDNS.
 - SHA-1 repositories: jj's Git backend cannot read SHA-256 ones, and the
   GitHub mirror cannot receive them.
 - `/var/lib/knot-secrets/knot.env` holds `KNOT_MASTER_KEY`, which unseals the
@@ -103,16 +109,17 @@ AT Protocol session, so a delivered task's issue is closed by hand.
 
 Each step needs the owner's account or a host, so the owner runs them, once,
 after the delivery that adds the knot and spindle reaches homelab. Until step
-6 finishes, every delivery fails at the gate, so pause the autopilot first:
+5 finishes, every delivery fails at the gate, so pause the autopilot first:
 `luvus-autopilot pause` on homelab.
 
-1. **Tailscale.** If `systemctl status tailscale-knot-funnel` on homelab
-   reports that the node is logged out, put a Tailscale auth key for the
-   node `knot` in `/var/lib/knot-secrets/tailscale-authkey` and restart the
-   unit. Both `knot` and `homelab` need the tailnet's funnel node attribute.
-   Check: `http get https://knot.tail338351.ts.net/xrpc/org.tangled.knot.describeKnot`
-   and `http get https://homelab.tail338351.ts.net/xrpc/org.tangled.spindle.describeSpindle`
-   answer from outside the tailnet.
+1. **Tailscale.** Both services are served privately on the tailnet via
+   Tailscale Serve (no Funnel node attribute required). If
+   `systemctl status tailscale-knot-serve` on homelab reports that the node
+   needs login, put a Tailscale auth key for `knot` in
+   `/var/lib/knot-secrets/tailscale-authkey` and restart the unit.
+   Check from the tailnet:
+   `http get https://knot.tail338351.ts.net/xrpc/org.tangled.knot.describeKnot`
+   and `http get https://homelab.tail338351.ts.net/xrpc/org.tangled.spindle.describeSpindle`.
 
 1. **Keys.** Back up `/var/lib/knot-secrets/knot.env` and
    `/var/lib/spindle-secrets/spindle-key.pem`. Add homelab's
@@ -120,13 +127,11 @@ after the delivery that adds the knot and spindle reaches homelab. Until step
    the account's SSH keys on tangled.org beside asus's, so homelab's
    autopilot can push.
 
-1. **Register.** On tangled.org, signed in as `schlich.tngl.sh`, add the knot
-   `knot.tail338351.ts.net` under Settings → Knots and the spindle
-   `homelab.tail338351.ts.net` under Settings → Spindles. Run
-   `knot-server doctor` on homelab if the knot does not verify.
-
-1. **Repository.** Create `dotfiles` on the knot, or move the existing one
-   there, and select the homelab spindle in its settings. If its DID is not
+1. **Account & repository.** With tailnet-only Serve, neither node is
+   reachable from `tangled.org` (so Settings → Knots/Spindles registration is
+   not used). Ensure `homelab`'s SSH key is published on the owner's ATProto
+   account and the `dotfiles` repository exists on `knot.tail338351.ts.net`
+   pointing at the `homelab.tail338351.ts.net` spindle; if its DID is not
    `did:plc:3ta3pjip7mu36b7dnznhoyri`, put the new one in
    `hosts/homelab/tangled.nix` and deliver that first.
 

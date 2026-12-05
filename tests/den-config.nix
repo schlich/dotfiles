@@ -136,6 +136,44 @@ let
           serve = true;
         };
       };
+
+      # Tangled knot and spindle are published privately over Tailscale Serve
+      # and allow MagicDNS private addresses between them.
+      testServesTangledKnotAndSpindleOnTailnetOnly = {
+        expr = {
+          knotEnabled = config.services.tangled.knot-rs.enable;
+          knotAllowsPrivate = !config.services.tangled.knot-rs.settings.http.block_private_addresses;
+          spindleEnabled = config.services.tangled.spindle.enable;
+          spindleDev = config.services.tangled.spindle.server.dev;
+          spindleClosed = config.services.tangled.spindle.server.admission == "closed";
+          spindleIdResolverDev = config.systemd.services.spindle.environment.IDRESOLVER_DEV or null;
+          claim = config.dotfiles.tailscale.https.spindle;
+          serveUnits = {
+            knotServe = config.systemd.services ? "tailscale-knot-serve";
+            knotFunnel = config.systemd.services ? "tailscale-knot-funnel";
+            spindleServe = config.systemd.services ? "spindle-serve";
+            spindleFunnel = config.systemd.services ? "spindle-funnel";
+          };
+        };
+        expected = {
+          knotEnabled = true;
+          knotAllowsPrivate = true;
+          spindleEnabled = true;
+          spindleDev = true;
+          spindleClosed = true;
+          spindleIdResolverDev = "1";
+          claim = {
+            port = 443;
+            funnel = false;
+          };
+          serveUnits = {
+            knotServe = true;
+            knotFunnel = false;
+            spindleServe = true;
+            spindleFunnel = false;
+          };
+        };
+      };
     };
 
     asus = config: {
