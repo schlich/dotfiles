@@ -17,6 +17,7 @@
     system.inputs.impermanence.inputs.nixpkgs.follows = "";
     system.inputs.impermanence.inputs.home-manager.follows = "";
     system.inputs.agenix.inputs.nixpkgs.follows = "system/nixpkgs";
+    system.inputs.den.inputs.nix-effects.inputs.nixpkgs.follows = "system/nixpkgs";
     builds.inputs.iets.inputs.nixpkgs.follows = "system/nixpkgs";
     builds.inputs.nix-grpc-store.inputs.nixpkgs.follows = "system/nixpkgs";
     builds.inputs.nixbot.inputs.nixpkgs.follows = "system/nixpkgs";
@@ -56,9 +57,20 @@
         "terminal"
         "agents"
       ];
-      inputs = builtins.foldl' (all: group: all // groups.${group}.sources) {
+      sources = builtins.foldl' (all: group: all // groups.${group}.sources) {
         inherit (groups) self;
       } inputGroups;
+      inputs = sources // {
+        # Den takes gen-schema's `lib` from here. Built with gen-algebra
+        # passed in, so neither fetches the other's .zip archive
+        # (lib/inputs/system/den/flake.nix).
+        gen-schema = sources.gen-schema // {
+          lib = import "${sources.gen-schema}/nix/lib" {
+            inherit (sources.nixpkgs) lib;
+            inputs.gen-algebra = import sources.gen-algebra { inherit (sources.nixpkgs) lib; };
+          };
+        };
+      };
       # Where each input sits among the groups: `terminal/shell/xs`.
       inputPaths = builtins.foldl' (
         all: group: all // builtins.mapAttrs (_: path: "${group}/${path}") groups.${group}.paths

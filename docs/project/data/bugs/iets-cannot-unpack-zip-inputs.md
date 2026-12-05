@@ -46,10 +46,17 @@ same URL, and once the source is in the store, iets evaluates it too.
 
 ## Fix
 
-Open. Workaround: put Nix 2.35.6 ahead of iets on PATH for that one command, as
-done on 2026-12-05. Two possible fixes: make `wanted-closures`
-(`tools/luvus-deliver.nu:604`) call Nix rather than whatever `nix` resolves to,
-or fix iets's fetcher upstream for zip archives.
+Fixed in this flake on 2026-12-05. The `.zip` archives come from
+`builtins.fetchTarball` fallbacks: Den fetches nix-effects and gen-schema only
+when the consuming flake's inputs lack them, and gen-schema fetches gen-algebra
+because its flake `lib` never passes its inputs in. The `system/den` input group
+(`lib/inputs/system/den/flake.nix`) now supplies all three as GitHub inputs,
+pinned to the revisions Den v0.18.0 locks, and `flake.nix` builds gen-schema's
+`lib` with gen-algebra passed in. With iets, asus evaluates to the same
+derivation as before. Bump the three revisions whenever Den moves.
+
+iets's fetcher still cannot read zip archives; fixing that upstream remains
+open.
 
 ## Key references
 
@@ -57,3 +64,5 @@ Verified anchor points (line numbers as of 2026-12-05):
 
 - `tools/luvus-deliver.nu:609` — `nix eval --impure` in `wanted-closures`
 - `modules/home/nix/nix.nix:11` — the iets package
+- `lib/inputs/system/den/flake.nix` — Den, nix-effects, gen-schema, gen-algebra
+- `flake.nix:63` — gen-schema's `lib`, built with gen-algebra
