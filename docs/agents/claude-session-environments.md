@@ -46,8 +46,10 @@ gate runs without the laptop.
 It only has what that host installs: its Claude configuration, plugins and
 MCP servers must be deployed there declaratively, and the homelab still has
 orphaned Home Manager links from August. It needs its own checkout and
-GitHub credentials, and luvus runs on asus, so a branch made there is merged
-and delivered from asus. It can build the `asus` closure but must not
+GitHub credentials. homelab runs its own luvus board, separate from asus's:
+its autopilot merges and delivers the tasks finished there, while a task
+shipped on asus delivers itself (AGENTS.md, "Delivery"). It can build the
+`asus` closure but must not
 activate it; switching the laptop remains a local, manual step. Local-only
 features such as the browser pane and Claude in Chrome do not apply.
 

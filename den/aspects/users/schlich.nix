@@ -36,8 +36,11 @@
           includes = [ den.aspects.nix-observability-home ];
         }
       )
-      # The autopilot merges this repository's gated tasks as they finish,
-      # and on the host that delivers, delivers them.
+      # The autopilot watches task dependencies everywhere. Only on the host
+      # that delivers does it also merge this repository's gated tasks as
+      # they finish, and deliver them: elsewhere a merge would wait in that
+      # host's luvus/integration, which nothing there delivers, so luvus-ship
+      # merges and delivers in one run instead (tools/luvus-ship.nu).
       (
         { home, ... }:
         lib.optionalAttrs home.host.services.luvusAutopilot {
@@ -46,7 +49,7 @@
             {
               dotfiles.luvus.autopilot = {
                 enable = true;
-                repositories = [ config.dotfiles.paths.dotfiles ];
+                repositories = lib.optional home.host.services.luvusDeliver config.dotfiles.paths.dotfiles;
                 deliver.enable = home.host.services.luvusDeliver;
               };
             };
