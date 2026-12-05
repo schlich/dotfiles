@@ -994,11 +994,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1796426620,
-        "narHash": "sha256-P9W+MyAb6cUDhINpKCWyLzclYzQoU8/xQJcLB91Mxp8=",
+        "lastModified": 1796484490,
+        "narHash": "sha256-CVFHoxWvWDUIJkC7y5CsUFgBxnNiLotcRepnZKY7pOQ=",
         "owner": "schlich",
         "repo": "honeycomb",
-        "rev": "1d9990dbb60ad86802ad9f6ee7d8d194ef8ab735",
+        "rev": "14634d2d04b7edb904aa4ba8ac37454a3f116960",
         "type": "github"
       },
       "original": {

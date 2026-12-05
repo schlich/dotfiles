@@ -296,7 +296,7 @@ quality gate and the spindle's `gate` workflow build.
   open tasks on the board, and six luvus workspaces open in its checkouts; a
   branch runs at most six commits ahead of `main` before it is delivered or
   split. The limits are this repository's own: other projects' tasks and
-  workspaces do not count against them. Run `honeycomb census` before
+  workspaces do not count against them. Run `honeycomb comb` before
   starting a task. When a count is at six or more, do not start another on
   your own initiative: finish, park, or drop one first. When the user asks
   for the new task anyway, start it and say in the first reply which counts
@@ -401,7 +401,7 @@ quality gate and the spindle's `gate` workflow build.
   the leases finished tasks still hold. It keeps a worktree with uncommitted
   work, or one a live agent or open task uses, and says which it kept; finish
   or discard those by hand. `honeycomb prune` lists what is left at any
-  time. `honeycomb census` also counts stray changes: jj changes off `main`
+  time. `honeycomb comb` also counts stray changes: jj changes off `main`
   that no bookmark or workspace leads to, such as a commit made in the shared
   checkout. Give each a task or abandon it; never leave one. Then offer to archive the session
   in the same turn: in the Claude desktop app, end the turn with the
