@@ -6,6 +6,13 @@ to the current day's group.
 
 ## 2026-12-05
 
+- **Terminal**: Updated [marimo notebooks in Rex](features/rex-notebooks.md)
+  for the marimo host protocol
+  ([marimo#12224](https://github.com/marimo-team/marimo/pull/12224)). Packaged
+  marimo now tracks upstream `main` with host API extensions, Rex loads a
+  server-side `marimo_host_record` action, and `notebook open HOST:PATH`
+  bridges remote edit servers into local `$XDG_STATE_HOME/marimo/hosts-v1`
+  discovery via `notebook-bridge`.
 - **Tooling**: `job-log` jobs survive a harness restart (t98, replacing the
   `job-unit` draft of t36). Where Rex runs, a job now runs by default in a
   kept-open Rex terminal whose program, `job-runner.nu`, writes the log, the
