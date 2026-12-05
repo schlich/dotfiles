@@ -24,8 +24,8 @@ the knot's and spindle's hostnames, the clone URLs, and the gate's name.
 1. A task's branch, then `luvus/integration`, is pushed to the knot
    (`origin`). The knot tells the spindle, which runs every workflow whose
    `when` matches.
-1. `gate.yml` builds `gateChecks.x86_64-linux` (the flake checks plus asus's
-   system and home) in a microVM. `checkmate.yml` checks formatting and
+1. `gate.yml` builds `gateChecks.x86_64-linux` (the flake checks, asus's
+   system and home, and homelab's system) in a microVM. `checkmate.yml` checks formatting and
    Checkmate's nix-unit tests beside it and gates nothing.
 1. `luvus-deliver` asks the spindle for the gate's run on that exact commit
    (`org.tangled.ci.queryPipelines`, which needs no credentials) and waits

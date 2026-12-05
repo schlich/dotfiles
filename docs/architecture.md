@@ -314,7 +314,10 @@ in a VM.
 homelab is the canary. Its inventory sets `policy.autoDeploy`, so the
 `nixos-switch-main-auto` timer looks at `main` every five minutes and stages
 each new landing through the same watch, so a landing usually reaches it
-before a workstation switches. It takes each revision once: one it deployed or
+before a workstation switches. homelab's system is in `gateChecks`, beside
+asus's system and home, so a landing that would not build there fails the
+gate instead of reverting the canary, and the canary finds its closure already
+in homelab's store. It takes each revision once: one it deployed or
 rejected waits for `main` to move, and `system-switch` there retries a rejected
 one on request. A manual switch and the timer share a lock, and the timer
 skips its turn while the lock is held. asus's notifier fetches homelab's new
