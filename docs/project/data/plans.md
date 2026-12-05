@@ -17,6 +17,7 @@ moves them.*
 
 ## Active
 
+[Give the workflow-status plugin a desktop part](plans/20261205-opencode-workflow-status-desktop.md)
 [Honeycomb: six to a cell, everywhere](plans/20261119-honeycomb.md)
 [Add an OpenCode workflow-status plugin](plans/20261106-opencode-workflow-status.md)
 [Run the flake checks with Dagger](plans/20261029-dagger-ci.md)

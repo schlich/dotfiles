@@ -14,3 +14,8 @@
 
 # IWSDK dev-server state, including its private HTTPS certificate
 /xr-workbench/web/.iwsdk/
+
+# The workflow-status plugin's desktop bundle and tsc's link, as a local
+# `vite build` or `tsc` in its desktop/build/ leaves them; Nix makes both.
+/plugins/workflow-status/desktop/build/dist/
+/plugins/workflow-status/desktop/build/plugin
