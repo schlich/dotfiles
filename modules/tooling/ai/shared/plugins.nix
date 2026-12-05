@@ -40,6 +40,18 @@ let
     cp ${workflowSource}/collect.ts ${workflowSource}/model.ts ${workflowSource}/tui.tsx $out/
     cp ${workflowTools} $out/tools.ts
   '';
+
+  # Luvus's OpenCode integration: the TUI plugin that reports the pane's
+  # session to Luvus for exact resume, which `luvus integration install
+  # opencode` writes to ~/.config/opencode/luvus-v2 and adds to cli.json's
+  # plugins. Taken from the locked luvus input so it follows upgrades, and
+  # discovered from the plugin directory instead, so cli.json and its plugin
+  # list stay the TUI's own. Plain JavaScript, named tui.ts as OpenCode's
+  # discovery layout expects. Inert outside a Luvus pane.
+  luvusSession = pkgs.runCommandLocal "opencode-luvus-session" { } ''
+    mkdir $out
+    cp ${inputs.luvus}/src/agent/opencode/luvus-v2.js $out/tui.ts
+  '';
 in
 {
   dotfiles.tooling.opencodeConfig = {
@@ -56,6 +68,10 @@ in
     workflow-status = {
       source = workflowStatus;
       target = "workflow-status";
+    };
+    luvus-session = {
+      source = luvusSession;
+      target = "luvus-session";
     };
   };
 
