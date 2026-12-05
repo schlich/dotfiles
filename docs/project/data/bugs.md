@@ -18,3 +18,4 @@ tells them apart.*
 [Bug: nixbot roots only jj topics](bugs/nixbot-roots-only-jj-topics.md)
 [Bug: the staged switch crashes on socket units](bugs/staged-switch-crashes-on-socket-units.md)
 [Bug: iets cannot unpack .zip inputs](bugs/iets-cannot-unpack-zip-inputs.md)
+[Bug: OpenCode drops the nix MCP server](bugs/opencode-drops-the-nix-mcp-server.md)

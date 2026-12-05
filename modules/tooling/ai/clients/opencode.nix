@@ -88,6 +88,23 @@ in
           '';
         };
         mcp = {
+          # `nix run github:utensils/mcp-nixos` takes seconds to start, and
+          # OpenCode's 2026-07-28 `server/discover` probe can time out first;
+          # the late reply then makes it refuse the fallback `initialize`
+          # ("connection is serving the 2026-07-28 protocol"), and the
+          # server drops out of the session. Skip the probe. Home Manager
+          # replaces the shared entry with this one whole, so repeat its
+          # command.
+          nix =
+            let
+              server = config.programs.mcp.servers.nix;
+            in
+            {
+              type = "local";
+              command = [ server.command ] ++ server.args;
+              protocol = "legacy";
+              enabled = true;
+            };
           github = {
             type = "remote";
             url = "https://api.githubcopilot.com/mcp/";
