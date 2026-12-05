@@ -26,6 +26,7 @@
     desktop.inputs.ai-usagebar.inputs.nixpkgs.follows = "system/nixpkgs";
     desktop.inputs.honeycomb.inputs.nixpkgs.follows = "system/nixpkgs";
     terminal.inputs.luvus.inputs.nixpkgs.follows = "system/nixpkgs";
+    terminal.inputs.rex-hx.inputs.nixpkgs.follows = "system/nixpkgs";
     terminal.inputs.shell.inputs.nushellWith.inputs.nixpkgs.follows = "system/nixpkgs";
     terminal.inputs.shell.inputs.xs.inputs.nixpkgs.follows = "system/nixpkgs";
     terminal.inputs.shell.inputs.rex.inputs.nixpkgs.follows = "system/nixpkgs";
