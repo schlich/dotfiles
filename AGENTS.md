@@ -290,12 +290,15 @@ luvus quality gate and nixbot build.
 - Before finishing, check the branch's diff for mixed deliverables, and split
   unrelated work into separate tasks rather than carrying it in one branch.
 - Six at a time (`github:schlich/honeycomb`). The repository holds at most six
-  open topics (branches `main` does not hold yet), six task worktrees, and six
-  open tasks on the board; a branch runs at most six commits ahead of `main`
-  before it is delivered or split. Run `honeycomb census` before starting a
-  task. When a count is at six or more, do not start another on your own
-  initiative: finish, park, or drop one first. When the user asks for the new
-  task anyway, start it and say in the first reply which counts are over.
+  open topics (branches `main` does not hold yet), six task worktrees, six
+  open tasks on the board, and six luvus workspaces open in its checkouts; a
+  branch runs at most six commits ahead of `main` before it is delivered or
+  split. The limits are this repository's own: other projects' tasks and
+  workspaces do not count against them. Run `honeycomb census` before
+  starting a task. When a count is at six or more, do not start another on
+  your own initiative: finish, park, or drop one first. When the user asks
+  for the new task anyway, start it and say in the first reply which counts
+  are over.
 - The three ways to move through the repository stay apart: between topics
   (left and right), along one topic's commits (up and down), and into a
   commit's files or out to the other worktrees (in and out).
