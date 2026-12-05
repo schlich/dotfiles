@@ -34,6 +34,28 @@ let
         }
       ''
   );
+
+  # jj-graph's OpenCode plugin (github:schlich/jj-graph): its tools and the
+  # jj graph, and the workflow views that were plugins/workflow-status —
+  # version control, CI, background jobs, luvus tasks, and the NixOS switch,
+  # in the TUI's sidebar and workflow panel and in the desktop app's composer
+  # pill and Workflow tab. The workflow views run these programs by store
+  # path, so they read the same Git and JJ configuration as the shell
+  # whatever PATH OpenCode inherits.
+  system = pkgs.stdenv.hostPlatform.system;
+  jjGraphPlugin = inputs.jj-graph.packages.${system}.opencode-plugin.withWorkflowTools {
+    git = "${config.programs.git.package}/bin/git";
+    jj = "${config.programs.jujutsu.package}/bin/jj";
+    gh = "${pkgs.gh}/bin/gh";
+    xs = "${inputs.xs.packages.${system}.default}/bin/xs";
+    luvus = "${
+      import ../../../programs/multiplexers/luvus-package.nix { inherit inputs lib pkgs; }
+    }/bin/luvus";
+    xdgOpen = "${pkgs.xdg-utils}/bin/xdg-open";
+    wlCopy = "${pkgs.wl-clipboard}/bin/wl-copy";
+    # The repository nixos-switch-main applies (modules/nixos/fleet/system-switch.nix).
+    switchRepository = "schlich/dotfiles";
+  };
 in
 {
   imports = [ ../shared/common.nix ];
@@ -42,6 +64,23 @@ in
     lib.mkEnableOption "OpenCode keyring wrapper and workstation-only MCP servers";
 
   config = {
+    # jj-graph's package type-checks its server and desktop parts, runs its
+    # tests (the workflow views' included), and builds the desktop bundle.
+    # The TUI parts' OpenTUI types are not available, so they are only
+    # transpiled, here, with the store-path tools.ts in place.
+    dotfiles.tooling.checks.opencode-jj-graph =
+      pkgs.runCommandLocal "opencode-jj-graph-check" { nativeBuildInputs = [ pkgs.bun ]; }
+        ''
+          export HOME="$TMPDIR/home"
+          mkdir -p "$HOME"
+          test -s ${jjGraphPlugin}/gui-experimental.cjs
+          grep -q '"/nix/store/' ${jjGraphPlugin}/workflow/tools.ts
+          for file in ${jjGraphPlugin}/tui.tsx ${jjGraphPlugin}/workflow/tui.tsx ${jjGraphPlugin}/workflow/tools.ts; do
+            bun build --no-bundle "$file" --outdir "$TMPDIR/transpiled" > /dev/null
+          done
+          touch "$out"
+        '';
+
     xdg.configFile = lib.mapAttrs' (
       _: plugin: lib.nameValuePair "opencode/plugins/${plugin.target}" { source = plugin.source; }
     ) config.dotfiles.tooling.opencodeConfig;
@@ -131,12 +170,11 @@ in
         };
         # jj-graph's plugin (github:schlich/jj-graph): its tools (dry_run,
         # apply_plan, verify_stack, ...) and the jj graph panel, with its own
-        # jj-graph binary. Issue workers follow it through the
-        # jj-graph-workflow skill; verify_stack runs each repository's
-        # jjr.verify-command (modules/programs/vcs/vcs.nix).
-        plugins = [
-          { package = "${inputs.jj-graph.packages.${pkgs.stdenv.hostPlatform.system}.opencode-plugin}"; }
-        ];
+        # jj-graph binary, and the workflow views (jjGraphPlugin above).
+        # Issue workers follow it through the jj-graph-workflow skill;
+        # verify_stack runs each repository's jjr.verify-command
+        # (modules/programs/vcs/vcs.nix).
+        plugins = [ { package = "${jjGraphPlugin}"; } ];
         server.hostname = "localhost";
         # Bill the GitHub Copilot and ChatGPT subscriptions, which sign in with
         # `opencode auth login`, and the Claude subscription through the

@@ -6,6 +6,13 @@ to the current day's group.
 
 ## 2026-12-05
 
+- **Tooling**: The workflow-status plugin moved into jj-graph
+  (`github:schlich/jj-graph`, `.opencode/plugins/jj-graph/workflow/`), and
+  `plugins/workflow-status` is gone (t117). OpenCode's jj-graph plugin entry now
+  carries the workflow views, with their programs named by store path through
+  `opencode-plugin.withWorkflowTools`. Its CI section groups checks under one
+  heading per reporter, worst first, and folds passed and skipped checks into
+  one row per group.
 - **Delivery**: The `iwe-project-graph` flake check gates this graph (t116):
   normalize must be a no-op, schemas must validate, no link may break, and every
   document under a hub's directory must be included. It found [plans](plans.md)
