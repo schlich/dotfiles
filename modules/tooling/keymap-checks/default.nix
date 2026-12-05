@@ -16,12 +16,34 @@
 #   against the documentation.
 #
 # Both run with this home's other tooling checks in the flake's home-manager
-# check. Programs that do not follow the rules yet are checked in ./remote.nix,
-# which reports from remoteChecks without gating a landing.
+# check.
 let
   bombadil = import ../../../lib/bombadil.nix { inherit lib pkgs; };
   modeHints = import ./mode-hints.nix { inherit inputs lib pkgs; };
   fieldnotes = import ../ai/claude/fieldnotes-package.nix { inherit inputs pkgs; };
+  jjShape = inputs.jj-graph.packages.${pkgs.stdenv.hostPlatform.system}.jj-shape;
+  jj = lib.getExe pkgs.jujutsu;
+  jjShapeSetup = ''
+    export JJ_USER=Tester JJ_EMAIL=tester@example.com
+    ${jj} git init --quiet .
+    printf 'one\n' > a.txt
+    ${jj} describe --quiet -m "first change"
+    ${jj} new --quiet -m "second change"
+  '';
+  jjShapeCommand = [
+    "${pkgs.coreutils}/bin/env"
+    "JJ_SHAPE_JJ=${jj}"
+    "JJ_GRAPH_JJ=${jj}"
+    "PATH=${
+      lib.makeBinPath [
+        pkgs.jujutsu
+        pkgs.git
+        pkgs.gnutar
+      ]
+    }"
+    (lib.getExe jjShape)
+    "tui"
+  ];
   # Offline in the build sandbox, every Fieldnotes source fails at once and
   # its panel shows the error; the modes and keys work all the same.
   fieldnotesSetup = ''
@@ -31,6 +53,20 @@ in
 {
   dotfiles.tooling.checks = lib.mkMerge [
     {
+      jj-shape-keymap = bombadil.terminalCheck {
+        name = "jj-shape-keymap";
+        specification = "jj-shape.ts";
+        command = jjShapeCommand;
+        setup = jjShapeSetup;
+      };
+
+      jj-shape-mode-hints = modeHints {
+        name = "jj-shape";
+        case = "jj-shape";
+        command = jjShapeCommand;
+        setup = jjShapeSetup;
+      };
+
       yazi-keymap = bombadil.terminalCheck {
         name = "yazi-keymap";
         specification = "yazi.ts";

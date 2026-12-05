@@ -445,7 +445,6 @@
         ci = jjCi;
         inherit dagger;
         jj = pkgs.jujutsu;
-        jjui = pkgs.jjui;
         jj-ci-lifecycle = jjCiLifecycle;
         inherit (jjGraph) jj-shape;
         xr-workbench = xrWorkbench;
@@ -489,7 +488,7 @@
             gh
             jq
             jjCi
-            jjui
+            jjGraph.jj-shape
             nil
             nix-fast-build
             nixd
@@ -525,10 +524,6 @@
         jj = {
           type = "app";
           program = "${pkgs.jujutsu}/bin/jj";
-        };
-        jjui = {
-          type = "app";
-          program = "${pkgs.jjui}/bin/jjui";
         };
         jj-shape = {
           type = "app";
@@ -1111,14 +1106,11 @@
       # deploy, homelab with modules it has not adopted yet, the staged
       # switch's revert in a VM, and Bombadil's exploration of Fieldwork.
       # Bombadil explores Fieldwork, a prototype whose bridge answers some
-      # requests with 4xx by design, so its findings report here first; the
-      # keymap checks of programs that do not follow the keymap rules yet,
-      # such as jjui, report here too.
+      # requests with 4xx by design, so its findings report here first.
       remoteChecks.${system} =
         remoteHostEvaluationChecks
         // clanMachineChecks
         // import ./xr-workbench/bombadil-check.nix { inherit lib pkgs; }
-        // import ./modules/tooling/keymap-checks/remote.nix { inherit inputs lib pkgs; }
         // {
           # TLC over every three-change graph takes about twelve minutes.
           inherit (jjGraph) jj-shape-model-exhaustive;

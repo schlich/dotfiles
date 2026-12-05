@@ -24,7 +24,7 @@
 
 - Target only `x86_64-linux` for all flake outputs (`packages`, `devShells`, `checks`, `formatter`, `apps`, `nixosConfigurations`, `homeConfigurations`, etc.) unless explicitly asked for more.
 - Prefer Nushell, not Bash, for shell snippets and scripts. The repo's shell config, aliases, and AI assistant instructions are written around `nu`.
-- Prefer Jujutsu (`jj`) workflows over Git-centric ones. The repo config enables `jjui`, custom starship `jj` status, and bundled JJ skills/reference material.
+- Prefer Jujutsu (`jj`) workflows over Git-centric ones. The repo config enables `jj shape tui`, custom starship `jj` status, and bundled JJ skills/reference material.
 - Keep shared state in `modules/home` and `modules/programs`; keep selectable tools isolated under `modules/tooling/<category>/<tool>.nix`.
 - Add or remove selectable tooling through profile imports. Do not reintroduce central enums, duplicated package lists, or client-specific settings in shared modules.
 - When editing Nix support tooling, preserve the flake output names and option paths used by `nixd`, Home Manager builds, and the AI client configuration unless you intentionally update all of those call sites together.
