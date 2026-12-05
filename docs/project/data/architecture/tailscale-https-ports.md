@@ -38,10 +38,18 @@ Claims as of 2026-10-19:
 
 The CI dashboard was retired on 2026-11-21, freeing homelab's 8443.
 
-nixbot's Funnel does not claim its port yet: its Funnel moves to port 443 in the
-topic "Make nixbot's GitHub App and secrets declarative", which rewrites its
-module. The Tangled knot runs its own tailscaled as the separate node `knot`, so
-it claims nothing here.
+Claims as of 2026-12-05, after the move to Tangled ([Tangled
+trunk](tangled-trunk.md)):
+
+| Node    | Port | Service     | Exposure |
+| ------- | ---- | ----------- | -------- |
+| homelab | 443  | `spindle`   | Funnel   |
+| homelab | 9443 | `marimohub` | Serve    |
+
+The spindle took homelab's 443 from nixbot, whose Funnel never claimed it.
+asus's `jj-ci-webhook`, which answered GitHub's workflow webhooks, was retired
+with GitHub Actions. The Tangled knot runs its own tailscaled as the separate
+node `knot`, so it claims nothing here.
 
 marimohub stays on Serve. Its `proxy-header` auth trusts `Tailscale-User-Login`,
 which only Serve sets, and only for a signed-in tailnet user. Its port, 9443,

@@ -1,10 +1,10 @@
 # Dagger
 
 [Dagger](https://dagger.io) 1.0 (beta) runs this flake's checks as cached
-container functions: on this machine with `dagger check`, on Dagger's Cloud
-Engines with `dagger check --engine cloud`, and after every push as Dagger Cloud
-Checks. It reports alongside nixbot and nix-ci and gates nothing: the
-`main-checks` ruleset still requires only nixbot's checks.
+container functions: on this machine with `dagger check`, and on Dagger's Cloud
+Engines with `dagger check --engine cloud`. Nothing runs it on a push, and it
+gates nothing: `luvus-deliver` waits only for the spindle's gate
+([tangled.md](tangled.md)).
 
 ## What runs
 
@@ -13,8 +13,8 @@ Checks. It reports alongside nixbot and nix-ci and gates nothing: the
 - `flake` (`.dagger/modules/flake/main.dang`, written in Dang, Dagger's DSL)
   exposes each attribute of `checks.x86_64-linux` as one check. Running several
   at once is one `nix-fast-build --skip-cached` run, the same command as the
-  luvus gate and nix-ci, so an output that a binary cache already holds passes
-  without being downloaded.
+  luvus gate and the spindle's gate, so an output that a binary cache already
+  holds passes without being downloaded.
 - `dang-sdk` adds a staleness check for the module's generated configuration.
 
 The build runs in `nixos/nix`, pinned by `dagger.lock`, with the repository
@@ -34,9 +34,10 @@ the namespaces Nix's sandbox needs, so builds run unsandboxed there.
    changed source still runs `nix-fast-build`, but only the derivations that
    changed build: flake inputs, tools, and unchanged check outputs are already
    there.
-1. **Binary caches**: cache.nixos.org, `schlich.cachix.org` (which nix-ci fills),
-   and Niri's. `--skip-cached` passes any check already in them. Locally,
-   `--env homelab` adds homelab's cache, which holds what nixbot built.
+1. **Binary caches**: cache.nixos.org, `schlich.cachix.org` (no longer filled
+   since GitHub Actions stopped running), and Niri's. `--skip-cached` passes
+   any check already in them. Locally, `--env homelab` adds homelab's cache,
+   which holds what the spindle built.
 
 A cache hit is exact: Dagger keys by content, not by branch or commit, so a hit
 never stands in for a different tree.
@@ -65,15 +66,15 @@ evaluation memory: each evaluation of a NixOS host can take several GiB. The
 `homelab` env sets `extraSubstituters` and `extraTrustedPublicKeys`. `image`,
 `substituters`, `trustedPublicKeys`, and `system` complete the list.
 
-## Cloud Checks
+## Cloud
 
-`dagger cloud checks on` connects the GitHub repository to Dagger Cloud. After
-that, each push and pull request runs `dagger check` on Dagger's Cloud Engines
-and reports a commit status; no workflow file is involved.
+Dagger Cloud Checks ran `dagger check` after each push to GitHub until the
+repository moved to Tangled, which Dagger Cloud cannot watch. Turn the
+leftover connection off with `dagger cloud checks off`. Cloud Engines still
+run a check on demand:
 
 ```nu
-dagger cloud checks status                    # is it on?
-dagger cloud checks list --watch              # follow the checks for HEAD
+dagger check --engine cloud                   # every check, on Cloud Engines
 dagger workspace activity                     # recent runs and their CHECKS column
 dagger cloud usage                            # engine minutes and cost this month
 ```
@@ -91,5 +92,4 @@ when nixpkgs packages Dagger again.
 
 - Dagger cannot open this repository's Git metadata, because it does not
   support the `worktreeconfig` and `relativeworktrees` extensions. Every command
-  warns about it. Local checks do not need Git, and Cloud Checks clone from
-  GitHub.
+  warns about it. Local checks do not need Git.

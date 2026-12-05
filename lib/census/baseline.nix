@@ -3,9 +3,8 @@
 # entry once its collection is within six. honeycomb's README
 # (github:schlich/honeycomb) explains the rule.
 {
-  "dir:." = 31;
+  "dir:." = 30;
   "dir:.agents/skills" = 7;
-  "dir:.github" = 7;
   "dir:deploy" = 7;
   "dir:docs/project/data" = 20;
   "dir:docs/project/data/architecture" = 10;
@@ -13,7 +12,7 @@
   "dir:modules/tooling/ai/scripts" = 13;
   "dir:modules/tooling/ai/tests" = 10;
   "dir:tests" = 13;
-  "dir:tools" = 12;
+  "dir:tools" = 11;
   "dir:tools/discord-digest/src/discord_digest" = 7;
   "dir:workbench" = 7;
   "dir:xr-workbench/web" = 16;

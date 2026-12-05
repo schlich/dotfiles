@@ -1,0 +1,22 @@
+# Formatting and Checkmate's nix-unit tests, as prek's checkmate-format
+# hook runs them. Reports only: luvus-ship runs prek before a task merges,
+# and luvus-deliver waits for the gate alone.
+when:
+  - event: [push, manual]
+    branch: ["luvus/*"]
+  - event: [pull_request]
+    branch: ["main"]
+engine: microvm
+image: nixos
+dependencies:
+  - git
+steps:
+  # Formats in place, then fails on any file it changed. The exclusions are
+  # prek.toml's: skill frontmatter, the IWE project graph (`iwe normalize`
+  # formats it), and the knowledge base.
+  - name: format
+    command: |
+      nix run --no-update-lock-file github:denful/checkmate#fmt --override-input target path:. -- --no-cache --on-unmatched warn --excludes '.agents/**' --excludes '.codex/**' --excludes '.github/prompts/**' --excludes 'copilot/plugins/**' --excludes 'workbench/knowledge/**' --excludes 'docs/project/**'
+      git diff --exit-code
+  - name: nix-unit
+    command: nix build --no-update-lock-file --no-link -L github:denful/checkmate#checks.x86_64-linux.nix-unit --override-input target path:.

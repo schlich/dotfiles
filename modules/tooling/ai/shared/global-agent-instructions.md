@@ -250,8 +250,12 @@ script, use valid Nushell syntax.
   process restarts while a `task-*` is active, `session/load` reloads it as
   permanently `RUNNING`, `manage_task(kill)` cannot clear it, and every
   subsequent turn in that thread hangs after replying. Launch long commands
-  detached with `systemd-run --user` (or `job-log --rex`) so `run_command`
-  exits immediately, and follow the `async-command-runner` skill.
+  detached via `systemd-run --user --unit=<name> --working-directory=<dir> --property=StandardOutput=append:<log> --property=StandardError=inherit`
+  (inspecting with `systemctl --user show <name> -p ActiveState,Result,ExecMainStatus`) or `job-log --rex` so `run_command`
+  exits immediately; follow them with short status checks or `schedule`
+  timers. If a `run_command` backgrounds itself unexpectedly, wait for it or
+  `manage_task(kill)` it in the same turn, and warn the user to start a
+  fresh thread if an ACP restart leaves a stale `task-*`.
 
 - Edit files with the harness's own editing tools, not with Nushell `save`
   or `str replace` pipelines. Claude Code's checkpoints and rewind track
@@ -440,7 +444,7 @@ Keep six at a time, in JJ and Git repositories alike: at most six open topics
 workspaces or worktrees. The limits hold per project: each repository has its
 own six open topics, tasks, and workspaces, and other projects' do not count
 against them. `jj topics` lists the open topics, and
-`honeycomb census` counts topics, worktrees, and open tasks in a Git
+`honeycomb comb` counts topics, worktrees, and open tasks in a Git
 repository. Check before starting a topic. When a count is at six or more,
 do not start another on your own initiative: finish, park, or abandon one
 first. When the user asks for the new topic anyway, start it and say which

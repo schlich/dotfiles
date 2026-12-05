@@ -29,9 +29,11 @@ failed check:*
 - *`secrets/` or `hosts/login-keys.nix`: `secret-recipients`, before the push.
   Every age file is declared in `secrets/secrets.nix`, and the ssh tags in its
   header match exactly the keys declared, read without decrypting.*
-- *`.github/rulesets/`: `ruleset-guarantees`, before the push. `main-checks`
-  stays active on the default branch, has no bypass actors, blocks deletion and
-  non-fast-forward pushes, and requires both nixbot checks from the same App.*
+- *`.tangled/workflows/`: `gate-guarantees`, before the push. The `gate`
+  workflow still names an engine, runs on every push of `luvus/integration` with
+  no `paths` filter, and builds `gateChecks`. It replaced `ruleset-guarantees`
+  (GitHub's `main-checks` ruleset) on 2026-12-05, when the trunk moved to
+  Tangled, which has no branch protection ([Tangled trunk](tangled-trunk.md)).*
 - *`hosts/NAME/`: `boot-rollback`, before the push. NAME's enabled boot loader
   keeps at least three generations, or all of them.*
 - *`tools/luvus-deliver.nu` or `tools/den-reach.nix`: `classifier-stricter`,

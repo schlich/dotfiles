@@ -131,8 +131,9 @@ aspect metadata. CI evaluates every declared host, checks the Home Manager
 activation graph, and runs the independent desktop configuration checks.
 Hosts whose `policy.criticality` is `disposable` evaluate in the flake's
 `remoteChecks` instead of `checks`, as do evaluations of homelab with modules
-it has not adopted yet: GitHub Actions reports them after each push without
-blocking, and neither the luvus gate nor nixbot builds them.
+it has not adopted yet: the spindle's nightly `remote-checks` workflow reports
+them without blocking, and neither the luvus gate nor the spindle's `gate`
+workflow builds them.
 
 No activation is implied by evaluation or builds. A system or home activation
 requires an explicit operator decision after the generated output has been
@@ -151,7 +152,8 @@ record the source change; evaluation and builds do not create generations.
 When the paths differ and the system change is to be applied, use the deliberate
 NixOS activation workflow: land the change, then run `system-switch`. It starts
 the root `nixos-switch-main` unit, which polkit lets the primary user start
-without a password. The unit builds the host from GitHub's `main` at a pinned
+without a password. The unit builds the host from the Tangled knot's `main`
+(`hosts/homelab/tangled.nix`'s HTTPS clone URL) at a pinned
 revision, never from a working copy, skips the switch when that toplevel is
 already active, and records the result in `/var/lib/nixos-switch-main`.
 
@@ -240,7 +242,7 @@ the generation instead:
   same log.
 
 `generation` reads both: the running, booted, and boot-default system
-generations, the revision behind the running one, whether GitHub's `main` has
+generations, the revision behind the running one, whether the knot's `main` has
 moved past it, and the running Home Manager generation with the change or
 commit it was built from (unrecorded after a bare `nh home switch` or a
 hand-run `activate`). Where the home is standalone, the system and the home
@@ -336,7 +338,7 @@ off, and a `clan-machine-<host>` check fails if it differs from
 `nixosConfigurations`, so Clan's vars and settings describe the deployed
 system. Comparing the two evaluates the host twice, which made homelab's the
 largest check, close to `ci`'s 6 GiB evaluation budget, so that check is a remote check that
-GitHub Actions reports without gating a landing; `den-host-<host>` gates the
+the spindle reports nightly without gating a landing; `den-host-<host>` gates the
 host's own evaluation. Tags come from the host's profile and policy (`workstation`,
 `server`, `critical`, `niri`; `clan machines list --tags server`), and every
 machine requires an explicit update, so a deploy names its hosts:

@@ -23,7 +23,7 @@
       ../../../modules/nixos/homelab/homelab-cache.nix
       ../../../modules/nixos/homelab/homelab-builder.nix
       ../../../modules/nixos/homelab/homelab-grpc-store.nix
-      ../../../modules/nixos/builds/nixbot.nix
+      ../../../modules/nixos/builds/tangled.nix
     ];
   };
 

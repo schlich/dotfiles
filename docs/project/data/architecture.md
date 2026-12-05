@@ -31,6 +31,8 @@ form](https://github.com/schlich/jj-graph/blob/main/crates/jj-shape/docs/archite
 
 [GitHub trunk](architecture/github-trunk.md)
 
+[Tangled trunk](architecture/tangled-trunk.md)
+
 [Host secrets](architecture/host-secrets.md)
 
 [ci opt-in](architecture/ci-opt-in.md)

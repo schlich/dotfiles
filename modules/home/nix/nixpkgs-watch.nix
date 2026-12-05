@@ -282,6 +282,7 @@ in
         continuum-ide = "the user's own fork of T3 Code";
         clan-core = "clan-cli has to match the clan-core modules this flake imports";
         nix-grpc-store = "the store plugin builds against this system's own Nix";
+        tangled = "the resized guest image has to match the spindle and NixOS modules from this pinned Tangled release";
       };
 
       dotfiles.tooling.checks.nixpkgs-watch =

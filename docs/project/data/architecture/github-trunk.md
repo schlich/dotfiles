@@ -18,6 +18,9 @@ sources:
 
 # GitHub trunk
 
+*Superseded 2026-12-05 by [Tangled trunk](tangled-trunk.md): the trunk is
+homelab's Tangled knot again, gated by its spindle, and GitHub mirrors `main`.*
+
 On 2026-10-19 the trunk moved from Tangled back to GitHub. Tangled had held
 `main` and every topic since 2026-09-26, but its spindle never passed a run,
 pushes did not start it, and nixbot and GitHub Actions need GitHub anyway, so

@@ -214,7 +214,13 @@ in
     after = [ "graphical-session.target" ];
     serviceConfig = {
       ExecStart = "${lib.getExe pkgs.ghostty} --title=Fieldnotes -e ${lib.getExe fieldnotes}";
-      Environment = [ "FIELDNOTES_CI_REPO=schlich/dotfiles" ];
+      Environment = [
+        # Fieldnotes' CI panel reads GitHub Actions only, which no longer
+        # runs here, so it stays empty until Fieldnotes learns the spindle.
+        "FIELDNOTES_CI_REPO=schlich/dotfiles"
+        # Its "Waiting to land" panel reads the knot that holds dotfiles.
+        "FIELDNOTES_TANGLED_KNOT=https://${(import ../../../hosts/homelab/tangled.nix).knot.host}"
+      ];
       Restart = "on-failure";
       RestartSec = 2;
     };

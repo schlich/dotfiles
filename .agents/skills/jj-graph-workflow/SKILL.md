@@ -1,6 +1,6 @@
 ---
 name: jj-graph-workflow
-description: Shape and ship a change in a jj repository through jj-graph's tools and jjr's lifecycle. Use when working a GitHub issue or luvus task (luvus-issue briefings point here), when planning how to stack, split, or reorder changes, and before shipping a stack.
+description: Shape and ship a change in a jj repository through jj-graph's tools and jjr's lifecycle. Use when working a GitHub or Tangled issue or luvus task (luvus-issue briefings point here), when planning how to stack, split, or reorder changes, and before shipping a stack.
 ---
 
 # jj-graph workflow
@@ -30,7 +30,9 @@ directly and keep the same order of work; the `jj` skill covers the commands.
 2. **Read the work.** For an issue, read it and the code it touches until you
    can state the change in one sentence and list the files it reaches. When
    the issue is unclear, needs an owner's decision, or is not worth doing,
-   say so on the issue (`gh issue comment`) and stop.
+   say so and stop: on a GitHub issue with `gh issue comment`, and for a
+   Tangled issue, which agents cannot comment on, in a note on the luvus
+   task its briefing names.
 
 3. **Place it in the lifecycle.** Pick the phase from jjr's six and take its
    recipes from `recipe`:

@@ -6,6 +6,12 @@ to the current day's group.
 
 ## 2026-12-05
 
+- **Tooling**: The root `.prekignore` skips hook discovery under `templates/`
+  (t126), so the dotfiles checks no longer run either scaffold's local hooks.
+- **Delivery**: Prepared the move to a self-hosted Tangled knot and spindle
+  ([Tangled trunk](architecture/tangled-trunk.md), [cutover
+  plan](plans/20261205-tangled-forge.md), t113). GitHub becomes a mirror of
+  `main` after registration and a passing spindle run.
 - **Tooling**: Replaced `jjui` across the Home Manager VCS config, Niri session
   and JJ dashboard launchers, flake devShell and apps, and agent instructions
   with `jj-shape tui` (`jj shape tui`) from the `jj-graph` input (t42). Ported

@@ -35,8 +35,8 @@ to reach a delivery on the host that made it:
   only.
 
 The two hosts can both push. A push to `luvus/integration` or `main` is never
-forced, and `main` takes only a fast-forward that nixbot passed. If two hosts
-race, one push is refused, and that ship stops with what to do.
+forced, and `main` takes only a fast-forward that the spindle's gate passed. If
+two hosts race, one push is refused, and that ship stops with what to do.
 
 Owner's decision, 2026-12-05.
 
@@ -64,8 +64,8 @@ from asus, so this could happen with any ship there.
 
 ## Consequences
 
-- A ship on asus waits for nixbot like a hand-run `luvus-deliver`, so run it as
-  a `job-log` job, as `AGENTS.md` says.
+- A ship on asus waits for the spindle's gate like a hand-run `luvus-deliver`,
+  so run it as a `job-log` job, as `AGENTS.md` says.
 - Tasks that luvus workers finish on asus's board without `luvus-ship` stay at
   `done`, unmerged, where the board shows them. Before, asus's autopilot merged
   them into a branch nothing pushed.

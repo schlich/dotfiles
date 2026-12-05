@@ -82,7 +82,6 @@ in
         portable = false;
       };
       services = {
-        jjCiWebhook = false;
         nixObservability = false;
         paseo = true;
         opencodeServer = false;
@@ -111,7 +110,6 @@ in
     expr = lib.mapAttrs (_: host: profileTools.selectedServices host.services) hosts;
     expected = {
       asus = [
-        "jj-ci-webhook"
         "nix-observability"
         "t3code"
       ];
