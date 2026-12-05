@@ -38,8 +38,9 @@ per working copy and keep editing the same topic until delivery. Existing
 claims from the old hooks can be released with `ci unclaim` from the affected
 workspace once its previous actor has stopped; this leaves the topic intact.
 
-Press **Mod+G** to open or focus the focused Niri workspace's VCS stack: jjui
-and gh-dash as tabs of one column, where pressing it again switches tabs. From a
+Press **Mod+G** to open or focus the focused Niri workspace's VCS stack:
+`jj-shape tui` and gh-dash as tabs of one column, where pressing it again
+switches tabs. From a
 terminal, `jj-dashboard /path/to/workspace` opens a dashboard for that
 workspace. The Codex **Open in -> JJ dashboard** handler accepts a project
 directory or file.

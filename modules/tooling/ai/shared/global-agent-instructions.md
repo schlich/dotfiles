@@ -402,7 +402,7 @@ Codex shell commands and OpenCode server shell execution receive a no-op
 pager from blocking an agent command; it does not replace explicit
 non-interactive flags for commands that prompt for other input. Use
 `-m`/`--message`, explicit filesets and revsets, and `--no-interactive` where
-the command provides it. Use `jjui` or the JJ dashboard for genuinely
+the command provides it. Use `jj shape tui` or the JJ dashboard for genuinely
 interactive revision work in a terminal.
 
 ## Opting into `ci`

@@ -6,6 +6,11 @@ to the current day's group.
 
 ## 2026-12-05
 
+- **Tooling**: Replaced `jjui` across the Home Manager VCS config, Niri session
+  and JJ dashboard launchers, flake devShell and apps, and agent instructions
+  with `jj-shape tui` (`jj shape tui`) from the `jj-graph` input (t42). Ported
+  the Bombadil keymap and Ghostty mode-hint checks to `jj-shape tui`, moved them
+  into the landing gate, and removed `modules/tooling/keymap-checks/remote.nix`.
 - **Tooling**: The workflow-status plugin moved into jj-graph
   (`github:schlich/jj-graph`, `.opencode/plugins/jj-graph/workflow/`), and
   `plugins/workflow-status` is gone (t117). OpenCode's jj-graph plugin entry now

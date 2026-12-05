@@ -21,7 +21,7 @@ const status_loop = "loop { clear; let st = (^jj --color always status | complet
 const layouts = {
   default: [
     { role: main, width: "60%" }
-    { role: jjui, width: "40%", tabbed: true, command: [jjui] }
+    { role: jj-shape, width: "40%", tabbed: true, command: [jj-shape tui] }
     { role: gh-dash, stack: true, command: [gh dash] }
   ]
   area: [
@@ -36,7 +36,7 @@ const layouts = {
     { role: files, width: "60%", command: [yazi] }
     { role: shell, width: "40%", tabbed: true }
     { role: status, stack: true, command: [nu -c $status_loop] }
-    { role: jjui, stack: true, command: [jjui] }
+    { role: jj-shape, stack: true, command: [jj-shape tui] }
     { role: gh-dash, stack: true, command: [gh dash] }
   ]
 }
@@ -49,7 +49,7 @@ const layouts = {
 const choice_groups = {
   agents: '^com\.t3tools\.T3Code$'
   # JJ and GitHub views of the workspace's repository; see `main vcs`.
-  vcs: '^(jj-dashboard|niri\..+\.(jjui|gh-dash))$'
+  vcs: '^(jj-dashboard|niri\..+\.(jj-shape|gh-dash))$'
 }
 
 def niri-json [query: string] {
@@ -661,7 +661,7 @@ def "main vcs" [] {
 
   let prefix = if $workspace.name == null { "niri.vcs." } else { $"niri.ws-($workspace.name)." }
   let directory = (session-directory $workspace.name)
-  let jj = (open-window $"($prefix)jjui" $directory [jjui])
+  let jj = (open-window $"($prefix)jj-shape" $directory [jj-shape tui])
   let github = (open-window $"($prefix)gh-dash" $directory [gh dash])
   join-column $github.id $jj.id
   niri-action focus-window --id $jj.id

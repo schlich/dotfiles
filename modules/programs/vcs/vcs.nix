@@ -148,7 +148,6 @@ in
   };
   programs.gpg.enable = true;
   programs.lazygit.enable = false;
-  programs.jjui.enable = true;
 
   programs.jujutsu.settings = {
     user = {

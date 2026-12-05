@@ -291,8 +291,16 @@ def main [script: path] {
   ^chmod +x ($bin | path join honeycomb)
   let shipped = (do $case shipped { "docs/guide.md": "# Guide\n\nShipped.\n" })
   let path = ($env.PATH | each {|p| $p | split row (char esep) } | flatten | prepend $bin)
-  let delivered = (with-env { PATH: $path } { do $run [--repo $repo] })
+  let spindle_pst = ($tmp | path join spindle-pst.jsonl)
+  let delivered = (with-env { PATH: $path, PST_FILE: $spindle_pst } { do $run [--repo $repo] })
   $failures = ($failures | append (expect "a delivery fast-forwards main and the local main tasks start from" [(^git -C $origin rev-parse main | str trim) (^git -C $repo rev-parse main | str trim)] [$shipped $shipped]))
+  let spindle_reports = (if ($spindle_pst | path exists) { open --raw $spindle_pst | lines | each { from json } | select id state msg } else { [] })
+  $failures = ($failures | append (expect "a spindle delivery writes gate progress to PST_FILE" [
+    ($spindle_reports | length)
+    ($spindle_reports | get -o 0.id)
+    ($spindle_reports | get -o 0.state)
+    (($spindle_reports | get -o 0.msg | default "") | str contains "success after 600 sec")
+  ] [1 "spindle/gate" done true]))
   $failures = ($failures | append (expect "once main moves, a delivery prunes what main holds in the repository" (if ($pruned | path exists) { open --raw $pruned | str trim } else { "" }) $"(^git -C $repo rev-parse --show-toplevel | str trim) prune --yes"))
 
   # Once main moves, the delivery says what each deployed host needs and
@@ -448,6 +456,68 @@ def main [script: path] {
   ["#!/bin/sh" "[ \"$1\" = canary ] || exit 255"] | append (open --raw ($bin | path join ssh) | lines | skip 1) | str join "\n" | save --force ($bin | path join ssh)
   let local = (with-env { LUVUS_DELIVER_HOST: homelab } { do $canary canary-local "hosts/shared.nix" false })
   $failures = ($failures | append (expect "a delivery run on the canary asks it directly" [$local.result.exit_code ($local.result.stdout | str contains "✓ canary-first: homelab deployed")] [0 true]))
+
+  # Cutover GitHub path (wait-nixbot, report-check, delivery-progress): when
+  # origin points at github.com, the delivery polls gh check-runs until both
+  # nixbot checks complete, printing each transition and writing PST_FILE.
+  let gh_origin = ($tmp | path join "github.com" "schlich" "dotfiles.git")
+  mkdir ($gh_origin | path dirname)
+  ^git clone --quiet --bare $origin $gh_origin
+  ^git -C $repo remote set-url origin $gh_origin
+  let nixbot_url = "https://nixbot.example/repos/github/schlich/dotfiles/builds/42"
+  let gh_polls = ($tmp | path join gh-polls)
+  [
+    "#!/bin/sh"
+    "if [ \"$1\" = repo ]; then echo 'schlich/dotfiles'; exit 0; fi"
+    "name=''"
+    "for arg; do case \"$arg\" in check_name=*) name=${arg#check_name=} ;; esac; done"
+    $"polls='($gh_polls)'"
+    $"url='($nixbot_url)'"
+    "if [ \"$name\" = nixbot/nix-eval ]; then"
+    "  if [ ! -f \"$polls\" ]; then"
+    "    echo 1 > \"$polls\""
+    "    printf '{\"check_runs\":[{\"id\":10,\"name\":\"nixbot/nix-eval\",\"status\":\"in_progress\",\"conclusion\":null,\"started_at\":\"2026-12-05T10:00:00Z\",\"completed_at\":null,\"details_url\":\"%s\",\"html_url\":\"%s\"}]}' \"$url\" \"$url\""
+    "  else"
+    "    echo 2 > \"$polls\""
+    "    printf '{\"check_runs\":[{\"id\":10,\"name\":\"nixbot/nix-eval\",\"status\":\"completed\",\"conclusion\":\"success\",\"started_at\":\"2026-12-05T10:00:00Z\",\"completed_at\":\"2026-12-05T10:01:00Z\",\"details_url\":\"%s\",\"html_url\":\"%s\"}]}' \"$url\" \"$url\""
+    "  fi"
+    "elif [ \"$name\" = nixbot/nix-build ]; then"
+    "  if [ \"$(cat \"$polls\" 2>/dev/null)\" = 2 ]; then"
+    "    printf '{\"check_runs\":[{\"id\":11,\"name\":\"nixbot/nix-build\",\"status\":\"completed\",\"conclusion\":\"success\",\"started_at\":\"2026-12-05T10:01:00Z\",\"completed_at\":\"2026-12-05T10:03:00Z\",\"details_url\":\"%s\",\"html_url\":\"%s\"}]}' \"$url\" \"$url\""
+    "  else"
+    "    echo '{\"check_runs\":[]}'"
+    "  fi"
+    "fi"
+  ] | str join "\n" | save ($bin | path join gh)
+  ^chmod +x ($bin | path join gh)
+  let nixbot_pst = ($tmp | path join nixbot-pst.jsonl)
+  let nixbot_head = (do $case nixbot-progress { "docs/guide.md": "# Guide\n\nNixbot progress.\n" })
+  let nixbot_run = (with-env { PATH: $path, PST_FILE: $nixbot_pst } { do $run [--repo $repo --poll "10ms"] })
+  let nixbot_reports = (if ($nixbot_pst | path exists) { open --raw $nixbot_pst | lines | each { from json } | select id state msg } else { [] })
+  $failures = ($failures | append (expect "the GitHub nixbot wait loop reports check transitions, delivers, and writes PST_FILE" [
+    $nixbot_run.exit_code
+    ($nixbot_run.stdout | str contains "nixbot/nix-eval · in_progress after ")
+    ($nixbot_run.stdout | str contains $nixbot_url)
+    ($nixbot_run.stdout | str contains "nixbot/nix-build · missing after ")
+    ($nixbot_run.stdout | str contains $"nixbot/nix-eval · success after 60 sec · ($nixbot_url)")
+    ($nixbot_run.stdout | str contains $"nixbot/nix-build · success after 120 sec · ($nixbot_url)")
+    ($nixbot_run.stdout | str contains "Delivered: main is now ")
+    (^git -C $gh_origin rev-parse main | str trim)
+    ($nixbot_reports | select id state)
+    (($nixbot_reports | where id == "nixbot/nix-eval" | get -o 0.msg | default "") | str contains $nixbot_url)
+  ] [
+    0 true true true true true true $nixbot_head
+    [
+      { id: "nixbot/nix-eval", state: working }
+      { id: "nixbot/nix-build", state: working }
+      { id: "nixbot/nix-eval", state: done }
+      { id: "nixbot/nix-build", state: done }
+    ]
+    true
+  ]))
+  rm ($bin | path join gh)
+  ^git -C $repo remote set-url origin $origin
+  ^git -C $repo push --quiet origin main
 
   # Started in the worktree that has the delivered branch checked out, as a
   # hand-run delivery from luvus's integration worktree is, it still prunes:
