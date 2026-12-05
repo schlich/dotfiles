@@ -21,7 +21,7 @@ Add an on-demand command that evaluates each check separately with Nix 2.34's
 `eval-profiler = flamegraph` and `NIX_SHOW_STATS`. It should produce a ranking
 by evaluation time and memory, plus a flamegraph per check. Use the result to
 decide whether `--eval-workers 2` fits under the 9 GiB `MemoryMax` of the local
-checks unit. See [traces of ci landings](../features/ci-traces.md) for the
+checks unit. See [traces of ci landings](../features/ci/ci-traces.md) for the
 measurements that motivated this.
 
 ## Result

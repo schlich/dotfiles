@@ -20,13 +20,15 @@ flake input: it lives in
 with its feature, plans, and decision under that crate's `docs/`, and jj runs it
 as `jj shape`.
 
-[Reactive CI and Nix dashboard](features/ci-nix-dashboard.md)
+[Reactive CI and Nix dashboard](features/ci/ci-nix-dashboard.md)
 
 [Stately MCP tools](features/stately-mcp.md)
 
-[Streamed flake-check progress](features/flake-check-progress.md)
+[Streamed flake-check progress](features/ci/flake-check-progress.md)
 
-[Traces of ci landings](features/ci-traces.md)
+[Traces of ci landings](features/ci/ci-traces.md)
+
+[Live trace timeline of jobs](features/ci/ci-trace-live.md)
 
 [marimo notebooks in Rex](features/rex-notebooks.md)
 

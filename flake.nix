@@ -792,12 +792,17 @@
         nushell-parse =
           let
             # profile-drift.nu is a fragment the flake completes, so check
-            # the installed script in its place.
+            # the installed script in its place. ci-trace's scripts use
+            # http-nu's embedded modules, which plain nu cannot resolve; its
+            # own check parses and runs them under http-nu.
             src = lib.fileset.toSource {
               root = ./.;
-              fileset = lib.fileset.difference (lib.fileset.fileFilter (
-                file: file.hasExt "nu"
-              ) ./.) ./tools/profile-drift.nu;
+              fileset = lib.fileset.difference (lib.fileset.fileFilter (file: file.hasExt "nu") ./.) (
+                lib.fileset.unions [
+                  ./tools/profile-drift.nu
+                  ./modules/tooling/ai/scripts/ci-trace
+                ]
+              );
             };
           in
           pkgs.runCommand "nushell-parse-check"

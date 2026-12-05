@@ -38,6 +38,8 @@ let
     ];
   };
   sudoplz = pkgs.callPackage ./sudoplz.nix { };
+  # The live trace timeline of job status reports (../scripts/ci-trace/README.md).
+  ciTrace = pkgs.callPackage ../scripts/ci-trace/package.nix { };
   # Hides the 2026-07-28 MCP handshake from servers that claim it but
   # answer tools/list without its required fields (atuin 18.21 and 18.23).
   mcpLegacyHandshake = pkgs.writers.writePython3Bin "mcp-legacy-handshake" { } (
@@ -66,6 +68,8 @@ in
     # Monitor command for a Nushell job's log and done marker, so the
     # Monitor card shows one titled line instead of an inline poll loop.
     (pkgs.writeNuScriptBin "watch-job" (builtins.readFile ../scripts/watch-job.nu))
+    # The same jobs' reports as a live trace timeline in the browser.
+    ciTrace
     sudoplz
   ];
   # This repository runs on luvus's Git worktrees and merge gate; ci stays for
@@ -186,6 +190,26 @@ in
         export HOME="$TMPDIR/home"
         mkdir -p "$HOME"
         nu --config ${nuMcpConfig}/nu-mcp-config.nu ${../tests/watch-job.nu} ${../scripts/watch-job.nu}
+        touch "$out"
+      '';
+
+  # ci-trace folds and renders its fixture jobs, guards the paths it serves,
+  # and answers its routes; the command is installed.
+  dotfiles.tooling.checks.ci-trace =
+    pkgs.runCommand "ci-trace-check"
+      {
+        nativeBuildInputs = [
+          pkgs.http-nu
+          pkgs.coreutils
+        ];
+      }
+      ''
+        export HOME="$TMPDIR/home"
+        mkdir -p "$HOME"
+        cp -r ${../scripts/ci-trace} src
+        chmod -R u+w src
+        http-nu eval src/tests/test.nu
+        test -x ${lib.getExe ciTrace}
         touch "$out"
       '';
 

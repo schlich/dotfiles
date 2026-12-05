@@ -39,7 +39,7 @@ narrow layouts and exercise the primary controls in the browser.
 
 **Files:** `tools/ci-dashboard/index.html`, `tools/ci-dashboard/server.mjs`,
 `modules/nixos/homelab/homelab.nix`,
-`docs/project/data/features/ci-nix-dashboard.md`,
+`docs/project/data/features/ci/ci-nix-dashboard.md`,
 `docs/project/data/architecture/ci-nix-dashboard.md`.
 
 - [x] Implement the read-only local server and dashboard.
@@ -52,7 +52,7 @@ narrow layouts and exercise the primary controls in the browser.
 ## Spec changes
 
 Accepted feature: [Reactive CI and Nix
-dashboard](../features/ci-nix-dashboard.md).
+dashboard](../features/ci/ci-nix-dashboard.md).
 
 ## Verification
 
