@@ -11,6 +11,14 @@ to the current day's group.
   now collects, and the TUI and the desktop app read it over the plugin's RPC;
   the desktop app shows a composer pill and a Workflow tab. The change awaits
   its gate and delivery.
+- **Architecture**: [Deliver on ship](architecture/deliver-on-ship.md). On a
+  host whose autopilot does not deliver (asus), `luvus-ship` now merges
+  `origin/main` in, merges the task, and delivers in one run. Only homelab's
+  autopilot merges dotfiles tasks on its own. A ship on asus had left t99
+  merged in asus's own `luvus/integration`, where nothing would push it.
+- **Bug**: [iets cannot unpack .zip inputs](bugs/iets-cannot-unpack-zip-inputs.md).
+  `luvus-deliver`'s host listing fails on locked GitHub `.zip` inputs that are
+  not in the store yet.
 
 ## 2026-11-26
 
