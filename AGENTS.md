@@ -518,8 +518,8 @@ plans, features, bugs, specs, architecture, and releases as an IWE graph under
   they are deliberately not provider-neutral skills under `.agents/skills/`.
 - The IWE root is `docs/project/`, not `docs/`, so `iwe normalize` never
   rewrites the loose notes beside it in `docs/`.
-- The `iwe-project-graph` flake check gates the graph, in the luvus gate,
-  nixbot, and nix-ci alike: `iwe normalize` must be a no-op,
+- The `iwe-project-graph` flake check gates the graph, in the luvus gate and
+  the spindle's `gate` workflow alike: `iwe normalize` must be a no-op,
   `iwe schema validate` must pass, no link may break, and a hub must include
   every document under its directory. prek's `iwe-project-graph` hook
   normalizes the graph in place first;

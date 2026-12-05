@@ -6,6 +6,10 @@ to the current day's group.
 
 ## 2026-12-05
 
+- **Delivery**: Retired the GitHub delivery gate (t44): `.github/rulesets/` and
+  `luvus-deliver`'s nixbot path are gone, so the spindle's `gate` is the only
+  gate and GitHub only mirrors `main` ([cutover
+  plan](plans/20261205-tangled-forge.md)).
 - **Tooling**: Added `ci-trace` (t134), a live trace timeline of every job's OSC
   7501 status reports, served by http-nu as a Datastar app ([Live trace timeline
   of jobs](features/ci/ci-trace-live.md)).

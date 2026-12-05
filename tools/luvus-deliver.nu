@@ -7,9 +7,10 @@
 # delivering agent switches no other host until the canary has deployed the
 # commit. Then it pushes the branch to the Tangled knot, waits for the
 # spindle's gate workflow to pass on that commit, and moves main to it with a
-# fast-forward push, then mirrors main to GitHub. Tangled has no branch
-# protection, so this is what guards main: nothing else pushes it, and the
-# push names the commit the gate passed. Last, once main has moved, it
+# fast-forward push, then mirrors main to GitHub, which gates nothing and
+# only mirrors main. Tangled has no branch protection, so this is what guards
+# main: nothing else pushes it, and the push names the commit the gate
+# passed. Last, once main has moved, it
 # prunes what main now holds: delivered branches, their worktrees, and the
 # leases finished tasks still hold. It works from the main checkout, which
 # pruning never removes. It waits for homelab to build, so agents run it as a
@@ -232,7 +233,7 @@ def lock-reach [readers: list, refs: list, definitions: list] {
 # the zip archive Den fetches nix-effects from (den/nix/lib/fx.nix), so the
 # hosts' closures failed to evaluate at every revision of main (2026-12-05).
 # IETS_NIX_FALLBACK=always hands iets's every call to the Nix underneath,
-# the Nix the gate, nixbot and system-switch evaluate with; a plain Nix
+# the Nix the gate and system-switch evaluate with; a plain Nix
 # ignores it.
 def --wrapped nix-eval [...args: string] {
   with-env { IETS_NIX_FALLBACK: always } { ^nix eval ...$args | complete }
@@ -1066,11 +1067,6 @@ def --env main [
   print $"Pushing ($branch) at ($short)."
   ^git -C $root push --quiet origin $"($sha):refs/heads/($branch)"
   let deadline = ((date now) + $timeout)
-  # Until a checkout's origin is the knot, the cutover's deliveries still
-  # land through GitHub, where nixbot gates them (docs/delivery/tangled.md).
-  if (origin-is-github $root) {
-    wait-nixbot $root $sha $short $deadline $timeout $poll
-  } else {
   let waiting_since = (date now)
   # Typed: a bare `null` would fix the type at `nothing`, and the first run
   # the spindle reports could not be stored.
@@ -1096,7 +1092,6 @@ def --env main [
       error make { msg: $"Timed out after ($timeout) waiting for the spindle's (gate-name) workflow on ($short): ($seen.status)." }
     }
     sleep $poll
-  }
   }
   # A fast-forward: the knot refuses anything else without --force, and the
   # gate passed exactly this commit.
@@ -1150,75 +1145,9 @@ def report-gate [run: record, waiting_since: datetime] {
   delivery-progress $"spindle/(gate-name)" $message $state
 }
 
-# Whether this checkout's origin is still GitHub: true until the owner points
-# origin at the knot during the cutover to Tangled.
-def origin-is-github [root: string] {
-  let url = (^git -C $root remote get-url origin | complete)
-  $url.exit_code == 0 and ($url.stdout =~ 'github\.com[:/]')
-}
-
-# The cutover's GitHub path: wait for nixbot's required check runs on `sha`,
-# as main-checks requires, failing at the first that fails. Remove it with
-# nixbot once every checkout's origin is the knot.
-def wait-nixbot [root: string, sha: string, short: string, deadline: datetime, timeout: duration, poll: duration] {
-  let check = [nixbot/nix-eval nixbot/nix-build]
-  let slug = (do { cd $root; ^gh repo view --json nameWithOwner --jq .nameWithOwner } | str trim)
-  # GitHub counts these conclusions as passing a required check.
-  let passing = [success neutral skipped]
-  let waiting_since = (date now)
-  mut previous_checks: list<any> = []
-  loop {
-    let runs = $check | each {|name|
-      ^gh api --method GET $"repos/($slug)/commits/($sha)/check-runs" -f $"check_name=($name)"
-      | from json
-      | get check_runs
-    }
-    let current = $runs | enumerate | each {|entry|
-      let name = ($check | get $entry.index)
-      $entry.item | sort-by id | last | default {name: $name, status: missing}
-      | select --optional name status conclusion started_at completed_at details_url html_url
-    }
-    for entry in ($current | enumerate) {
-      if $entry.item != ($previous_checks | get --optional $entry.index) {
-        report-check $entry.item $waiting_since
-      }
-    }
-    $previous_checks = $current
-    let latest = $runs | enumerate | each {|entry|
-      let name = ($check | get $entry.index)
-      $entry.item | where status == completed
-      | sort-by completed_at
-      | last
-      | default { name: $name, conclusion: null }
-    }
-    # A failed eval means nix-build may never report, so stop at the first failure.
-    let failed = $latest | where conclusion != null and conclusion not-in $passing
-    if ($failed | is-not-empty) {
-      let first = $failed | first
-      error make { msg: $"`($first.name)` concluded ($first.conclusion) on ($short): ($first.html_url? | default '')" }
-    }
-    let pending = $latest | where conclusion == null | get name
-    if ($pending | is-empty) { break }
-    if (date now) > $deadline {
-      error make { msg: $"Timed out after ($timeout) waiting for ($pending | str join ', ') on ($short)." }
-    }
-    sleep $poll
-  }
-}
-
-def report-check [run: record, waiting_since: datetime] {
-  let start = ($run.started_at? | default $waiting_since | into datetime)
-  let end = ($run.completed_at? | default (date now) | into datetime)
-  let elapsed = ($end - $start | format duration sec)
-  let status = ($run.conclusion? | default $run.status)
-  let link = ($run.details_url? | default $run.html_url?)
-  let message = ([$"($status) after ($elapsed)" $link] | compact | str join ' · ')
-  let state = if $run.status != completed { 'working' } else if $status in [success neutral skipped] { 'done' } else { 'error' }
-  delivery-progress $run.name $message $state
-}
-
 # Push main to the GitHub mirror, when this checkout has one. The knot is
-# the trunk; a failed mirror push is reported and undoes nothing.
+# the trunk and GitHub only a read-only mirror of main; a failed mirror push
+# is reported and undoes nothing.
 def mirror-main [root: string, sha: string] {
   let remotes = (^git -C $root remote | lines)
   if "github" not-in $remotes { return }

@@ -47,7 +47,7 @@ Evolve this flake carefully with **jj-first** version control discipline. Prefer
    - system changes: `nix build path:.#nixosConfigurations.asus.config.system.build.toplevel`
 1. Run `ci preflight` before dispatch. `ci land` is the comprehensive gate: it builds every flake check at the exact commit it lands. GitHub Actions (`.github/workflows/nix-ci.yml`) runs the same checks on each pushed topic branch.
 1. Follow `AGENTS.md` (Preflight and landing) to ship: declare the change's impact with `ci impact set CLASS`, `ci dispatch` pushes the topic's stable `jj-*` branch to `origin`, and `ci land` alone delivers it to `main`. Open a GitHub pull request from that branch only when the topic needs review. Dispatch or land only when the user asks.
-1. Never push `main` directly or merge GitHub pull requests: the `main-checks` ruleset admits only commits with the `ci land` status, and GitHub's squash and rebase merges rewrite the tested commit.
+1. Never push `main` directly or merge pull requests on GitHub or tangled.org: only `luvus-deliver` moves `main`, to the commit the spindle's `gate` passed, and GitHub is a read-only mirror of `main`.
 1. Preserve unrelated user changes, and keep one stable change ID per deliverable; finish the in-scope work only after formatting and any requested validation succeed, and leave it open if validation fails.
 1. Keep explanations concise and behavior-focused.
 1. Treat application-owned, self-mutating configuration as runtime state, not a Home Manager dotfile. Prefer package wrappers or command-line overrides for immutable defaults; Codex Desktop rewrites `$CODEX_HOME/config.toml`, so static Codex defaults must not be added through `programs.codex.settings`.

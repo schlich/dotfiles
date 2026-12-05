@@ -40,8 +40,8 @@ the knot's and spindle's hostnames, the clone URLs, and the gate's name.
 ### What guards main
 
 Tangled has no branch protection, required checks, or server-side hooks, so
-the knot cannot refuse a push to `main` the way GitHub's `main-checks` ruleset
-did. What guards `main` instead:
+the knot cannot refuse a push to `main` the way GitHub's retired ruleset did.
+What guards `main` instead:
 
 - Only the owner can push: the repository has no collaborators, and the
   knot admits no other account.
@@ -154,10 +154,10 @@ after the delivery that adds the knot and spindle reaches homelab. Until step
    it on the repository's Pipelines page and wait until `gate` succeeds. Then
    resume the autopilot (`luvus-autopilot resume`).
 
-Then deliver the follow-up that deletes `.github/rulesets/` and
-`luvus-deliver`'s nixbot path (`wait-nixbot`), which the cutover keeps: the
-classifier it ran under guarded those files. On GitHub, afterwards: delete
-the `main-checks` ruleset, uninstall and delete
-the `nixbot-schlich-dotfiles` App, disable Actions, set the repository's
+The GitHub gate is retired: `.github/rulesets/` and `luvus-deliver`'s nixbot
+path are gone, and the spindle's `gate` is the only gate. GitHub is a
+read-only mirror of `main`. What is left there is done by hand on GitHub:
+delete the `main-checks` ruleset, uninstall and delete the
+`nixbot-schlich-dotfiles` App, disable Actions, set the repository's
 description to point here, and turn off Dagger Cloud Checks
 (`dagger cloud checks off`).

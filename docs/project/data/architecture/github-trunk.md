@@ -13,7 +13,7 @@ sources:
   title: The repository the staged switch and generation read
 - id: ruleset
   resource: .github/rulesets/main-checks.json
-  title: The ruleset that requires the ci land status
+  title: The ruleset that required the ci land status (deleted 2026-12-05, t44)
 ---
 
 # GitHub trunk

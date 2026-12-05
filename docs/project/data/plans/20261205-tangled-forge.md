@@ -3,8 +3,8 @@ type: plan
 description: Replace GitHub Actions, nixbot, the main-checks ruleset, and GitHub pull requests and issues with Tangled's self-hosted knot and spindle on homelab.
 created: 2026-12-05
 generated:
-  by: antigravity/gemini-4-neon-medium
-  at: 2026-12-05T19:54:00Z
+  by: claude-code/opus-5.5
+  at: 2026-12-05T22:50:00Z
 sources:
 - id: tangled-module
   resource: tangled:nix/modules/spindle.nix
@@ -63,11 +63,17 @@ are in [Tangled trunk](../architecture/tangled-trunk.md); the operating guide is
   master key and the spindle's key; add homelab's key to the account.
 - [ ] Create or move `dotfiles` on `knot.tail338351.ts.net` with the homelab
   spindle.
-- [ ] Point `origin` at the knot and add the `github` mirror remote, on asus and
+- [x] Point `origin` at the knot and add the `github` mirror remote, on asus and
   homelab.
 - [ ] A `gate` run passes on `luvus/integration`; resume the autopilot.
 - [ ] On GitHub: delete the ruleset and nixbot's App, disable Actions, turn off
   Dagger Cloud Checks.
+
+### Task 4: Retire the GitHub gate (t44)
+
+- [x] Delete `.github/rulesets/` and `luvus-deliver`'s nixbot path
+  (`wait-nixbot`, `report-check`, `origin-is-github`) and its test. The
+  spindle's `gate` is the only gate; GitHub is a read-only mirror of `main`.
 
 ## Spec changes
 
