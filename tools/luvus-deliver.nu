@@ -900,7 +900,9 @@ def --env main [
   let passing = [success neutral skipped]
   let waiting_since = (date now)
   mut previous_checks = []
-  mut previous_build = null
+  # Typed, since Nushell fixes a `mut` bound to null to `nothing`, and the
+  # first progress string then fails the assignment (2026-12-05).
+  mut previous_build: any = null
   loop {
     let runs = $check | each {|name|
       ^gh api --method GET $"repos/($slug)/commits/($sha)/check-runs" -f $"check_name=($name)"
