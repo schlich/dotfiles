@@ -396,6 +396,12 @@ in
     # privileged commands keep their approval prompt.
     mutableSettings = true;
     settings.permissions.ask = [ "Bash(sudo *)" ];
+    # Claude Code cuts server instructions and upfront tool descriptions at
+    # 4,096 characters, which dropped two-thirds of the Nushell MCP server's
+    # guide (12,495 characters of instructions, 8,644 of `evaluate`). 16,384
+    # matches the limit Claude Code already applies to deferred tools, so it
+    # only raises the upfront one.
+    settings.env.CLAUDE_CODE_MAX_MCP_DESCRIPTION_LENGTH = "16384";
     context = ../shared/global-agent-instructions.md;
     skills = import ../shared/shared-skills.nix { inherit inputs; };
     agents.trunk-triage = lib.replaceStrings [ "Use GPT-5.6 Luna for" ] [ "Use this agent for" ] (
