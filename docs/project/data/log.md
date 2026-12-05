@@ -12,6 +12,14 @@ to the current day's group.
   `bottom-right` bar widget, `luvus-rex` event watcher, and pane actions for
   attach, capture, port forwarding, and closing blocks across local and
   remote `dotfiles.rex.hosts`.
+- **Delivery**: GitHub issues become luvus tasks (t107). `luvus-issue N`
+  claims an issue (assignee, `in-progress` label, a comment) and starts an
+  OpenCode worker on the `jj-graph-workflow` skill, jjr's six-phase
+  lifecycle through jj-graph's dry-run tools; homelab's `luvus-issue sync`
+  claims issues labelled `agent-ready` for the autopilot, which now starts a
+  task with the agent its `agent NAME` note names. OpenCode takes jj-graph's
+  plugin from the flake, and `jjr.verify-command` is `prek run --all-files`
+  in this repository.
 - **Terminal**: Updated [marimo notebooks in Rex](features/rex-notebooks.md)
   for the marimo host protocol
   ([marimo#12224](https://github.com/marimo-team/marimo/pull/12224)). Packaged
