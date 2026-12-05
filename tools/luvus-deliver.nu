@@ -8,10 +8,11 @@
 # commit. Then it pushes the branch to GitHub, waits for nixbot's checks on
 # that commit, and moves main to it. The main-checks ruleset admits only a
 # commit whose nixbot checks passed, and GitHub refuses a push that is not a
-# fast-forward, so this never rewrites main. Once main has moved, it prunes
-# what main now holds: delivered branches, their worktrees, and the leases
-# finished tasks still hold. It waits for homelab to build, so agents run it
-# as a `job-log` job.
+# fast-forward, so this never rewrites main. Last, once main has moved, it
+# prunes what main now holds: delivered branches, their worktrees, and the
+# leases finished tasks still hold. It works from the main checkout, which
+# pruning never removes. It waits for homelab to build, so agents run it as a
+# `job-log` job.
 
 # vcs.nix replaces this with a store path. Tests replace it with
 # LUVUS_DELIVER_DEN, a JSON file of what den-reach.nix returns.
@@ -768,8 +769,20 @@ def advance-local-main [root: string, sha: string] {
 # branch at a delivered commit, and leases of finished tasks. It keeps a
 # worktree with uncommitted work or one in use. Left to the delivering agent,
 # this was skipped whenever its session ended first, and the leftovers piled
-# up. Main has already moved, so a failure here only says so.
-def prune-delivered [root: string] {
+# up. Main has already moved, so a failure here only says so. It runs last:
+# on 2026-12-04 it deleted the worktree a delivery ran from, and the steps
+# after it failed.
+#
+# honeycomb cannot leave one worktree out, so a delivery started inside a
+# worktree that main now holds prunes nothing and says what to run once its
+# caller has left.
+def prune-delivered [root: string, caller: any, sha: string, branch: string] {
+  # The worktree with the delivered branch checked out is not pruned.
+  let delivering = $caller != null and ((^git -C $caller symbolic-ref --quiet --short HEAD | complete | get stdout | str trim) == $branch)
+  if $caller != null and not $delivering and (^git -C $caller merge-base --is-ancestor HEAD $sha | complete).exit_code == 0 {
+    print $"Left pruning for later: this delivery started in ($caller), which main now holds, and pruning would delete it. Once nothing runs there: `luvus worktree remove ($caller)`, then `honeycomb prune --yes`."
+    return
+  }
   let honeycomb = if ($default_honeycomb | str starts-with "@") { "honeycomb" } else { $default_honeycomb }
   let found = if ($honeycomb | str starts-with "/") { $honeycomb | path exists } else { which $honeycomb | is-not-empty }
   if not $found {
@@ -785,9 +798,32 @@ def prune-delivered [root: string] {
   }
 }
 
+# The repository's main checkout, which no delivery prunes: the parent of
+# the shared .git directory, whichever of its worktrees `repo` names. Every
+# step works from here, so nothing depends on a task worktree that pruning
+# may delete.
+def main-checkout [repo: path] {
+  let common = (^git -C $repo rev-parse --path-format=absolute --git-common-dir | str trim)
+  if ($common | path basename) == ".git" {
+    $common | path dirname
+  } else {
+    ^git -C $repo rev-parse --show-toplevel | str trim
+  }
+}
+
+# The linked worktree of this repository the command was started in, or
+# null when it started in the main checkout or elsewhere.
+def started-in [root: string] {
+  let here = (^git rev-parse --path-format=absolute --show-toplevel --git-common-dir | complete)
+  if $here.exit_code != 0 { return null }
+  let parts = ($here.stdout | lines)
+  let common = (^git -C $root rev-parse --path-format=absolute --git-common-dir | str trim)
+  if ($parts | get -o 1) != $common or ($parts | get -o 0) == $root { null } else { $parts | get 0 }
+}
+
 # The integration branch's head and main's, with main fetched first.
 def endpoints [repo: path, branch: string] {
-  let root = (^git -C $repo rev-parse --show-toplevel | str trim)
+  let root = (main-checkout $repo)
   let sha = (^git -C $root rev-parse --verify $"($branch)^{commit}" | str trim)
   ^git -C $root fetch --quiet origin main
   { root: $root, sha: $sha, main: (^git -C $root rev-parse origin/main | str trim) }
@@ -814,14 +850,18 @@ def "main hosts" [
   --repo: path = "." # Any checkout of the repository
   --json             # Print the steps as JSON
 ] {
-  let root = (^git -C $repo rev-parse --show-toplevel | str trim)
+  let root = (main-checkout $repo)
+  cd $root
   ^git -C $root fetch --quiet origin main
   let rev = (^git -C $root rev-parse origin/main | str trim)
   let steps = (host-steps $root $rev (den-reach $root $rev))
   if $json { $steps | to json } else { steps-summary $steps $rev }
 }
 
-def main [
+# --env, so the cd to the main checkout outlasts main: Nushell restores a
+# script's starting directory when main returns, which fails the script if
+# pruning deleted it.
+def --env main [
   --repo: path = "."                     # Any checkout of the repository
   --branch: string = "luvus/integration" # The branch luvus merges finished tasks into
   --check: list<string> = [nixbot/nix-eval nixbot/nix-build] # The required check runs on GitHub
@@ -830,6 +870,8 @@ def main [
 ] {
   let at = (endpoints $repo $branch)
   let root = $at.root
+  let caller = (started-in $root)
+  cd $root
   let sha = $at.sha
   let main = $at.main
   let short = ($sha | str substring 0..11)
@@ -883,7 +925,6 @@ def main [
   ^git -C $root push --quiet origin $"($sha):refs/heads/main"
   advance-local-main $root $sha
   print $"Delivered: main is now ($short)."
-  prune-delivered $root
   if "canary-first" in ($verdict.mitigations | get -o id | default []) {
     let problems = (wait-canaries $verdict.canaries $sha $started $deadline $poll)
     let outcome = { id: canary-first, ok: ($problems | is-empty), problems: $problems }
@@ -891,6 +932,7 @@ def main [
     if ($problems | is-not-empty) {
       record-verdict $verdict canary-failed
       notify-landed $verdict
+      prune-delivered $root $caller $sha $branch
       error make { msg: $"main is at ($short), but the canary did not deploy it: ($problems | str join '; '). Switch no other host to it; fix forward with a new delivery." }
     }
     record-verdict $verdict delivered
@@ -900,4 +942,5 @@ def main [
     notify-landed $verdict
   }
   report-hosts $root $sha ($verdict | select deployed canaries destinations)
+  prune-delivered $root $caller $sha $branch
 }

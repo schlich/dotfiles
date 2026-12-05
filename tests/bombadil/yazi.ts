@@ -36,4 +36,8 @@ export const notesBindingDescribed = always(() => {
     .some((row) => /(?:^|\s)n {2}(?!cd )\S/.test(row));
 });
 
-export const typing = keys(["g", "c", ",", "v", "~"], ["q", "Q"]);
+// `q` and `Q` quit. `d` and `D` delete, and the walk can climb out of its
+// scratch directory to `/`: a confirmed delete there recursed into /proc,
+// and its errors kept the status bar from drawing for longer than
+// modeShown allows. Deleting plays no part in the keymap rules.
+export const typing = keys(["g", "c", ",", "v", "~"], ["q", "Q", "d", "D"]);

@@ -29,6 +29,9 @@ def deliver-cases [] {
     [name state expect];
     ['nothing to deliver when main is current' ($base | merge { integration: 'a' }) { action: idle }]
     ['nothing to deliver without the branch' ($base | merge { integration: null }) { action: idle }]
+    # Another host delivered, so main moved past a branch that has nothing
+    # new: on 2026-12-05 homelab delivered such a branch as an empty merge.
+    ['nothing to deliver when main already holds the branch' ($base | merge { held_by_main: true, seen: { sha: b, since: '2026-11-24T10:00:00+00:00' } }) { action: idle }]
     ['a new head starts the quiet period' $base { action: wait, seen_sha: b, seen_since: $now }]
     ['waits out the quiet period' ($base | merge { seen: { sha: b, since: '2026-11-24T11:55:00+00:00' } }) { action: wait, seen_since: '2026-11-24T11:55:00+00:00' }]
     ['delivers once the branch has been quiet long enough' ($base | merge { seen: { sha: b, since: '2026-11-24T11:49:00+00:00' } }) { action: deliver }]

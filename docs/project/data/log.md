@@ -20,6 +20,18 @@ to the current day's group.
 - **Bug**: [iets cannot unpack .zip inputs](bugs/iets-cannot-unpack-zip-inputs.md).
   `luvus-deliver`'s host listing fails on locked GitHub `.zip` inputs that are
   not in the store yet.
+- **Delivery**: `luvus-deliver` works from the main checkout and prunes last
+  (t101). Pruning had deleted the worktree a delivery ran from, so the steps
+  after it failed and the canary check could be skipped
+  ([Deliver on ship](architecture/deliver-on-ship.md)).
+- **Delivery**: the autopilot delivers only a `luvus/integration` with
+  commits `main` lacks (t104). homelab had delivered its stale branch, which
+  asus's deliveries had passed, as an empty merge.
+- **Delivery**: `luvus-ship` and `luvus-deliver` declare `main` with `--env`
+  (t105). Nushell restores a script's starting directory when `main`
+  returns, so a ship whose worktree pruning had deleted exited 1 after a
+  delivery that succeeded. A delivery started in the integration worktree
+  prunes again.
 
 ## 2026-11-26
 
