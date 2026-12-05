@@ -4,6 +4,14 @@ The history of this workspace, newest first. The `ship` skill appends a dated
 group on every release; any skill that creates or retires a document adds a line
 to the current day's group.
 
+## 2026-12-05
+
+- **Tooling**: Planned and built [a desktop part for the workflow-status
+  plugin](plans/20261205-opencode-workflow-status-desktop.md). A server part
+  now collects, and the TUI and the desktop app read it over the plugin's RPC;
+  the desktop app shows a composer pill and a Workflow tab. The change awaits
+  its gate and delivery.
+
 ## 2026-11-26
 
 - **Terminal**: Prepared [marimo notebooks in Rex](features/rex-notebooks.md).
