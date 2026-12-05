@@ -11,6 +11,10 @@
     environment = {
       HOME = "/home/schlich";
       XDG_CONFIG_HOME = "/home/schlich/.config";
+      # programs.opencode.mutableSettings writes Home Manager's declarative
+      # defaults (MCP servers, permissions, providers) here; this system unit
+      # does not inherit home.sessionVariables.
+      OPENCODE_CONFIG = "/home/schlich/.config/opencode/home-manager.json";
       # The claude-agent provider runs this claude as schlich, so it bills
       # schlich's Claude Code login; PATH here has no claude of its own.
       OPENCODE_CLAUDE_PATH = lib.getExe pkgs.claude-code;
