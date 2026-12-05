@@ -81,6 +81,42 @@ script, use valid Nushell syntax.
   slip past the hook. If Bash is truly required, or the evaluate tool is
   missing, tell the user instead. The bash-feedback skill reviews the log.
 
+- Write evaluate input to these rules, drawn from the most common of
+  1,457 failed calls in past sessions:
+  - Parse text before reading fields. `open` parses by file extension, so
+    `flake.lock`, `Cargo.lock`, `.txt`, and an external command's stdout
+    arrive as text or a byte stream: `open flake.lock | from json`,
+    `open Cargo.lock | from toml`, `^cmd | complete | get stdout | from json`.
+    Check an unsure value with `describe` first.
+  - An error inside an `each`, `par-each`, or `where` closure comes back as
+    a bare "Eval block failed with pipeline input", its cause dropped. Catch
+    per item to keep the cause:
+    `each {|f| try { ... } catch {|e| {item: $f, error: $e.msg} } }`.
+  - Quote a glob that uses braces, `glob '{src,tests}/**/*.rs'`; bare
+    braces parse as a record or closure. `glob` takes one pattern; for
+    several, `[A B] | each { glob $in } | flatten`.
+  - `$history.N` is the evaluation's value itself, so read
+    `$history.N.hits`; the response's `output` field is only its envelope.
+  - `complete` takes only external commands. Catch a built-in's failure,
+    such as `http get`, `kill`, or `save`, with `try`.
+  - Write regexes in single quotes or raw strings, `'\.nix$'` or
+    `r#'\s+'#`; double quotes accept only escapes such as `\n`, `\t`, `\"`,
+    and `\\`.
+  - `?` lives only in cell paths (`$r.a?`, `get -o a`), never on a
+    command or flag name.
+  - `env`, `nu`, `in`, and `ans` are built-in variables and `run` is
+    a parser keyword; pick other names for `let` and `def`.
+  - A closure takes no flags, so `do $c --flag` fails to parse; forward
+    flags through `def --wrapped NAME [...args]`.
+  - In a `where` condition, name a column as `$it.COL`; a bare word is a
+    string.
+  - In OpenCode, one Nushell process serves every session: another
+    session's `cd`, `let`, and `const` land in yours, and its results take
+    the `$history` indices between yours. Use absolute paths or open each
+    call with `cd ABSOLUTE-PATH`, bind the names a call needs in that call
+    or give them names unique to the task, and read results only by the
+    `history_index` your own response returned.
+
 - In Claude Code, Explore and other built-in subagents do not receive these
   instructions, and their own prompts send listing and searching to Bash.
   Open each subagent's prompt with the shell rule: Bash is denied, so load
@@ -401,7 +437,9 @@ stay as sibling changes, and `jj edit` returns to one.
 
 Keep six at a time, in JJ and Git repositories alike: at most six open topics
 (heads trunk does not hold yet), six changes in one topic's stack, and six
-workspaces or worktrees. `jj topics` lists the open topics, and
+workspaces or worktrees. The limits hold per project: each repository has its
+own six open topics, tasks, and workspaces, and other projects' do not count
+against them. `jj topics` lists the open topics, and
 `honeycomb census` counts topics, worktrees, and open tasks in a Git
 repository. Check before starting a topic. When a count is at six or more,
 do not start another on your own initiative: finish, park, or abandon one

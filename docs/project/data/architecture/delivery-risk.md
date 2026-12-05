@@ -36,13 +36,13 @@ failed check:*
   keeps at least three generations, or all of them.*
 - *`tools/luvus-deliver.nu` or `tools/den-reach.nix`: `classifier-stricter`,
   before the push. The changed classifier judges the delivery too, and every
-  mitigation either asks for runs; one the installed classifier cannot run
-  fails it.*
+  mitigation either asks for runs; one the installed classifier cannot run fails
+  it.*
 - *`hosts/`, several hosts through high- or critical-risk configuration, or an
-  unknown reach: `canary-first`, after `main` moves. It waits until every
-  canary (`policy.autoDeploy`, named by `tools/den-reach.nix`) has staged the
-  commit and made it the boot default; a revert, or no answer by the deadline,
-  fails the delivery, and no other host switches to it.*
+  unknown reach: `canary-first`, after `main` moves. It waits until every canary
+  (`policy.autoDeploy`, named by `tools/den-reach.nix`) has staged the commit
+  and made it the boot default; a revert, or no answer by the deadline, fails
+  the delivery, and no other host switches to it.*
 
 *The ledger records each mitigation's outcome and how far the delivery got
 (`stage`), and a high-risk landing sends a desktop notification for review
@@ -54,11 +54,11 @@ now: high risk is a path under `secrets/`, `hosts/`, or `.github/rulesets/`, a
 change to `tools/luvus-deliver.nu` or `tools/den-reach.nix` (the approval paths
 live in the classifier itself, so changing them needs approval), several
 deployed hosts through configuration the policy rates high or critical, or a
-delivery whose reach cannot be worked out. Several hosts alone no longer stop
-a delivery, and boot, storage, secrets, keys, or access outside those paths
+delivery whose reach cannot be worked out. Several hosts alone no longer stop a
+delivery, and boot, storage, secrets, keys, or access outside those paths
 deliver as medium. The `delivery_risk` questions left `jev/questions.nuon`; the
-ledger no longer records Jev's answers. Jev stays for its other questions.
-What follows is the decision as it stood from 2026-10-29.*
+ledger no longer records Jev's answers. Jev stays for its other questions. What
+follows is the decision as it stood from 2026-10-29.*
 
 A reference architecture for fleets of coding agents routes each change through
 a risk classifier: a low-risk change lands and is reviewed afterwards, a

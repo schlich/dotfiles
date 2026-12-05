@@ -17,6 +17,7 @@
     system.inputs.impermanence.inputs.nixpkgs.follows = "";
     system.inputs.impermanence.inputs.home-manager.follows = "";
     system.inputs.agenix.inputs.nixpkgs.follows = "system/nixpkgs";
+    system.inputs.den.inputs.nix-effects.inputs.nixpkgs.follows = "system/nixpkgs";
     builds.inputs.iets.inputs.nixpkgs.follows = "system/nixpkgs";
     builds.inputs.nix-grpc-store.inputs.nixpkgs.follows = "system/nixpkgs";
     builds.inputs.nixbot.inputs.nixpkgs.follows = "system/nixpkgs";
@@ -56,9 +57,20 @@
         "terminal"
         "agents"
       ];
-      inputs = builtins.foldl' (all: group: all // groups.${group}.sources) {
+      sources = builtins.foldl' (all: group: all // groups.${group}.sources) {
         inherit (groups) self;
       } inputGroups;
+      inputs = sources // {
+        # Den takes gen-schema's `lib` from here. Built with gen-algebra
+        # passed in, so neither fetches the other's .zip archive
+        # (lib/inputs/system/den/flake.nix).
+        gen-schema = sources.gen-schema // {
+          lib = import "${sources.gen-schema}/nix/lib" {
+            inherit (sources.nixpkgs) lib;
+            inputs.gen-algebra = import sources.gen-algebra { inherit (sources.nixpkgs) lib; };
+          };
+        };
+      };
       # Where each input sits among the groups: `terminal/shell/xs`.
       inputPaths = builtins.foldl' (
         all: group: all // builtins.mapAttrs (_: path: "${group}/${path}") groups.${group}.paths
@@ -997,6 +1009,43 @@
               for cfg in StagedSwitch StagedSwitchOnTime; do
                 tlc -workers auto -metadir "$TMPDIR/$cfg" -config "$cfg.cfg" StagedSwitch.tla
               done
+              touch "$out"
+            '';
+        # The project graph's gate (docs/project/AGENTS.md): normalized,
+        # schema-valid, no broken links, and every document included by its
+        # hub. prek's iwe-project-graph hook normalizes before this runs.
+        iwe-project-graph =
+          let
+            # IWE's caches, which .gitignore keeps out of the repository but
+            # path: flake references still copy.
+            src = lib.fileset.toSource {
+              root = ./docs/project;
+              fileset = lib.fileset.difference ./docs/project (
+                lib.fileset.unions (
+                  [ (lib.fileset.fileFilter (file: file.hasExt "db") ./docs/project/.iwe) ]
+                  ++ map lib.fileset.maybeMissing [
+                    ./docs/project/iwe.log
+                    ./docs/project/.iwe/snapshots
+                    ./docs/project/.iwe/HEAD
+                    ./docs/project/.iwe/ACTIVE_HEAD
+                    ./docs/project/.iwe/last_refresh
+                  ]
+                )
+              );
+            };
+          in
+          pkgs.runCommand "iwe-project-graph-check"
+            {
+              nativeBuildInputs = [
+                pkgs.diffutils
+                pkgs.iwe
+                pkgs.nushell
+              ];
+            }
+            ''
+              export HOME="$TMPDIR/home"
+              mkdir -p "$HOME"
+              ${pkgs.nushell}/bin/nu --no-config-file ${./tools/iwe-graph-check.nu} ${src}
               touch "$out"
             '';
         whitespace =

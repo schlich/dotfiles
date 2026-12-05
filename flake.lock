@@ -354,6 +354,25 @@
       }
     },
     "den": {
+      "inputs": {
+        "den": "den_2",
+        "gen-algebra": "gen-algebra_4",
+        "gen-schema": "gen-schema",
+        "nix-effects": "nix-effects"
+      },
+      "locked": {
+        "path": "./den",
+        "type": "path"
+      },
+      "original": {
+        "path": "./den",
+        "type": "path"
+      },
+      "parent": [
+        "system"
+      ]
+    },
+    "den_2": {
       "locked": {
         "lastModified": 1781621963,
         "narHash": "sha256-8Mntz200pNVIF2l8twpdc4wvEFqzrlkICz2tvkfwz0s=",
@@ -593,6 +612,23 @@
         "type": "github"
       }
     },
+    "gen-algebra_4": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1779949157,
+        "narHash": "sha256-Lus/dMa/CjERJMySG12RDArQKW4G3A6X/UQUi7KNWfA=",
+        "owner": "sini",
+        "repo": "gen-algebra",
+        "rev": "dd682674edad388c439c6f2b08f84c31feec1b68",
+        "type": "github"
+      },
+      "original": {
+        "owner": "sini",
+        "repo": "gen-algebra",
+        "rev": "dd682674edad388c439c6f2b08f84c31feec1b68",
+        "type": "github"
+      }
+    },
     "gen-graph": {
       "inputs": {
         "gen-prelude": [
@@ -708,6 +744,23 @@
       "original": {
         "owner": "sini",
         "repo": "gen-program",
+        "type": "github"
+      }
+    },
+    "gen-schema": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1779986641,
+        "narHash": "sha256-KcZuS+hpaloICFcepNXNLpbehh6XoPjWPBteYpTqMRw=",
+        "owner": "sini",
+        "repo": "gen-schema",
+        "rev": "4bd0f6eb1799bf3c38eb3707419157b1f70eb1f5",
+        "type": "github"
+      },
+      "original": {
+        "owner": "sini",
+        "repo": "gen-schema",
+        "rev": "4bd0f6eb1799bf3c38eb3707419157b1f70eb1f5",
         "type": "github"
       }
     },
@@ -834,11 +887,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1795366757,
-        "narHash": "sha256-Tp4Kh4R7ID1f2mMCDlb2PiFQ/DZZsnXB2u2juWN+TT4=",
+        "lastModified": 1796442876,
+        "narHash": "sha256-VjVgiw06w0p7noFCoSdJb61D+RtM8mHN+z3WCBzjlGA=",
         "owner": "nix-community",
         "repo": "home-manager",
-        "rev": "3b8140d21fa0a70b1b38c2ed29853dfe686234a6",
+        "rev": "40c962e04f1b4b9cc9d3c2cbffd353671569e064",
         "type": "github"
       },
       "original": {
@@ -983,11 +1036,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1795558751,
-        "narHash": "sha256-S73Qfd8+o9l8ze1oZSTTfQci9cInIeHG1RJNVSPs0KE=",
+        "lastModified": 1796484110,
+        "narHash": "sha256-4axLZp26HwFfY4v7rwLwSauNKa5ORTeR11X9ACN0cdk=",
         "owner": "schlich",
         "repo": "jj-graph",
-        "rev": "a45eb4b11e80c195d7bc101c93354c8b100547c0",
+        "rev": "353e4c126c277bafe89b66e5fb99c227681aec6a",
         "type": "github"
       },
       "original": {
@@ -1294,6 +1347,32 @@
       "original": {
         "owner": "nix-darwin",
         "repo": "nix-darwin",
+        "type": "github"
+      }
+    },
+    "nix-effects": {
+      "inputs": {
+        "nix-unit": [
+          "system",
+          "den"
+        ],
+        "nixpkgs": [
+          "system",
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1778686186,
+        "narHash": "sha256-oxjrcHFSV2+Rxg4LE4Hupa5HjleTvU1Ir6jp5SburLE=",
+        "owner": "denful",
+        "repo": "nix-effects",
+        "rev": "c3c68a45deb892d028711eeff8b80937e30a90dd",
+        "type": "github"
+      },
+      "original": {
+        "owner": "denful",
+        "repo": "nix-effects",
+        "rev": "c3c68a45deb892d028711eeff8b80937e30a90dd",
         "type": "github"
       }
     },

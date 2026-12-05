@@ -1,6 +1,7 @@
 # luvus-deliver's risk classification and mitigations, on a throwaway
-# repository with a bare origin and a fixture of what tools/den-reach.nix
-# returns, so nothing reaches GitHub:
+# repository with a bare origin, a fixture of what tools/den-reach.nix
+# returns, and fixtures of what the spindle reports, so nothing reaches the
+# knot or the spindle:
 #   nu --no-config-file tests/luvus-deliver.nu tools/luvus-deliver.nu
 
 def expect [name: string, actual: any, expected: any] {
@@ -83,18 +84,29 @@ def main [script: path] {
   }
   do $write "secrets/secrets.nix" $"{\n  \"token.age\".publicKeys = [ \"($admin)\" ];\n}\n"
   do $write "secrets/token.age" (do $age [GPxkSA] "v1")
-  let ruleset = {|bypass: list|
+  # The spindle's gate workflow, run on the pushes of `branches`.
+  let gate_yml = {|branches: list|
     {
-      name: main-checks, target: branch, enforcement: active
-      conditions: { ref_name: { include: ["~DEFAULT_BRANCH"], exclude: [] } }
-      rules: [
-        { type: deletion } { type: non_fast_forward }
-        { type: required_status_checks, parameters: { required_status_checks: [{ context: nixbot/nix-eval, integration_id: 7 } { context: nixbot/nix-build, integration_id: 7 }] } }
-      ]
-      bypass_actors: $bypass
-    } | to json
+      when: [{ event: [push manual], branch: $branches } { event: [pull_request], branch: [main] }]
+      engine: microvm
+      image: nixos
+      steps: [{ name: gateChecks, command: "nix-fast-build --flake .#gateChecks.x86_64-linux" }]
+    } | to yaml
   }
-  do $write ".github/rulesets/main-checks.json" (do $ruleset [])
+  do $write ".tangled/workflows/gate.yml" (do $gate_yml ["luvus/*"])
+  # What the spindle reports for a delivered commit: the gate failed, or
+  # passed. Until a case says otherwise it failed, so a delivery that gets
+  # past its mitigations pushes the branch and stops there.
+  let pipeline = {|status: string|
+    [{ id: "7", commit: "fixture", createdAt: "2026-01-01T00:00:00Z", workflows: [
+      { id: gate, name: gate, status: $status, startedAt: "2026-01-01T00:00:00Z", finishedAt: "2026-01-01T00:10:00Z" }
+      { id: checkmate, name: checkmate, status: failed }
+    ] }] | to json
+  }
+  let gate_failed = ($tmp | path join gate-failed.json)
+  do $pipeline failed | save $gate_failed
+  let gate_passed = ($tmp | path join gate-passed.json)
+  do $pipeline success | save $gate_passed
   let lock = {|rev: string|
     { nodes: { root: { inputs: { nixpkgs: nixpkgs, tool: tool } }, nixpkgs: { locked: { rev: a } }, tool: { locked: { rev: $rev } } }, root: root, version: 7 } | to json
   }
@@ -119,8 +131,10 @@ def main [script: path] {
       LUVUS_DELIVER_DEN: $den
       LUVUS_DELIVER_LEDGER: $ledger
       LUVUS_DELIVER_LOADERS: $loaders
-      LUVUS_DELIVER_CLOSURES: $closures
+      LUVUS_DELIVER_CLOSURES: ($env.LUVUS_DELIVER_CLOSURES? | default $closures)
       LUVUS_DELIVER_GENERATIONS: ($env.LUVUS_DELIVER_GENERATIONS? | default $generations)
+      LUVUS_DELIVER_GATE: gate
+      LUVUS_DELIVER_PIPELINES: ($env.LUVUS_DELIVER_PIPELINES? | default $gate_failed)
       USER: schlich
       LUVUS_DELIVER_HOST: ($env.LUVUS_DELIVER_HOST? | default "builder")
     } { ^$nu.current-exe --no-config-file $script ...$args | complete }
@@ -185,8 +199,8 @@ def main [script: path] {
 
   # Delivering: a high-risk delivery never waits for approval. Mitigations
   # that judge the commit run before the push, and a failed one stops the
-  # delivery with nothing pushed. Past the push, `gh` cannot reach GitHub,
-  # so these runs end there.
+  # delivery with nothing pushed. Past the push, the spindle reports the gate
+  # failed, so these runs end there with main where it was.
   let pushed = {||
     let found = (^git -C $origin rev-parse --verify --quiet refs/heads/luvus/integration | complete)
     let sha = ($found.stdout | str trim)
@@ -205,8 +219,10 @@ def main [script: path] {
   let rekey = (do $deliver rekeyed { "secrets/token.age": (do $age [GPxkSA] "v4") })
   $failures = ($failures | append (expect "a secret encrypted to its declared keys is pushed without approval" $rekey.pushed $rekey.head))
 
-  let bypass = (do $deliver bypass { ".github/rulesets/main-checks.json": (do $ruleset [{ actor_id: 1, actor_type: RepositoryRole }]) })
-  $failures = ($failures | append (expect "a ruleset that loses a guarantee stops before pushing" [($bypass.result.stdout | str contains "it has bypass actors") $bypass.pushed] [true ""]))
+  let ungated = (do $deliver ungated { ".tangled/workflows/gate.yml": (do $gate_yml ["main"]) })
+  $failures = ($failures | append (expect "a gate that no longer runs on luvus/integration stops before pushing" [($ungated.result.stdout | str contains "no longer runs on every push of luvus/integration") $ungated.pushed] [true ""]))
+  let regated = (do $deliver regated { ".tangled/workflows/gate.yml": (do $gate_yml ["luvus/**" "main"]) })
+  $failures = ($failures | append (expect "a gate that still runs on luvus/integration is pushed without approval" [($regated.result.stdout | str contains "✓ gate-guarantees") $regated.pushed] [true $regated.head]))
 
   do $set_loaders 1
   let short_menu = (do $deliver short-menu { "hosts/asus/hardware-configuration.nix": "{ fileSystems.\"/\".device = \"/dev/sdb\"; }\n" })
@@ -222,22 +238,19 @@ def main [script: path] {
 
   let low = (do $deliver low { "docs/guide.md": "# Guide\n\nLast words.\n" })
   $failures = ($failures | append (expect "a low-risk delivery is pushed" $low.pushed $low.head))
+  $failures = ($failures | append (expect "a failed gate leaves main where it was and names the run" [
+    ($low.result.exit_code != 0) ($low.result.stderr | str contains "workflow ended failed") ($low.result.stdout | str contains "spindle/gate · failed after 600 sec") ($low.result.stdout | str contains "/pipelines/7/workflow/gate") (^git -C $origin rev-parse main | str trim)
+  ] [true true true true $main_sha]))
   let entries = (open --raw $ledger | lines | each { from json })
   $failures = ($failures | append (expect "the ledger keeps how each delivery's mitigations ended" ($entries | where head == $rekeyed.head | get 0 | select risk stage) { risk: high, stage: mitigation-failed }))
   $failures = ($failures | append (expect "the ledger names each mitigation's outcome" ($entries | where head == $rekey.head | get 0.outcomes | select id ok) [[id ok]; [secret-recipients true]]))
 
-  # Past nixbot's checks, which a gh stub reports as passed, a delivery moves
-  # main on the remote and the local main that luvus starts board tasks from.
+  # Past the gate, which the spindle now reports as passed (a report-only
+  # workflow that failed beside it changes nothing), a delivery moves main
+  # on the remote and the local main that luvus starts board tasks from.
+  $env.LUVUS_DELIVER_PIPELINES = $gate_passed
   let bin = ($tmp | path join bin)
   mkdir $bin
-  [
-    "#!/bin/sh"
-    "case \"$1\" in"
-    "  repo) echo owner/repo ;;"
-    "  api) echo '{\"check_runs\":[{\"name\":\"nixbot\",\"status\":\"completed\",\"conclusion\":\"success\",\"completed_at\":\"2026-01-01T00:00:00Z\"}]}' ;;"
-    "esac"
-  ] | str join "\n" | save ($bin | path join gh)
-  ^chmod +x ($bin | path join gh)
   # A honeycomb stub records what the delivery asks it to prune, and where,
   # and deletes PRUNE_DELETES, as pruning deletes a delivered task's worktree.
   let pruned = ($tmp | path join pruned)
@@ -250,8 +263,16 @@ def main [script: path] {
   ^chmod +x ($bin | path join honeycomb)
   let shipped = (do $case shipped { "docs/guide.md": "# Guide\n\nShipped.\n" })
   let path = ($env.PATH | each {|p| $p | split row (char esep) } | flatten | prepend $bin)
-  let delivered = (with-env { PATH: $path } { do $run [--repo $repo] })
+  let spindle_pst = ($tmp | path join spindle-pst.jsonl)
+  let delivered = (with-env { PATH: $path, PST_FILE: $spindle_pst } { do $run [--repo $repo] })
   $failures = ($failures | append (expect "a delivery fast-forwards main and the local main tasks start from" [(^git -C $origin rev-parse main | str trim) (^git -C $repo rev-parse main | str trim)] [$shipped $shipped]))
+  let spindle_reports = (if ($spindle_pst | path exists) { open --raw $spindle_pst | lines | each { from json } | select id state msg } else { [] })
+  $failures = ($failures | append (expect "a spindle delivery writes gate progress to PST_FILE" [
+    ($spindle_reports | length)
+    ($spindle_reports | get -o 0.id)
+    ($spindle_reports | get -o 0.state)
+    (($spindle_reports | get -o 0.msg | default "") | str contains "success after 600 sec")
+  ] [1 "spindle/gate" done true]))
   $failures = ($failures | append (expect "once main moves, a delivery prunes what main holds in the repository" (if ($pruned | path exists) { open --raw $pruned | str trim } else { "" }) $"(^git -C $repo rev-parse --show-toplevel | str trim) prune --yes"))
 
   # Once main moves, the delivery says what each deployed host needs and
@@ -279,6 +300,26 @@ def main [script: path] {
     homelab: { system: { generation: 9, path: "/nix/store/xyz9-nixos-system-homelab-26.11-hhh2", staged: false } }
   } | to json | save $home_behind
   $failures = ($failures | append (expect "a standalone home behind main needs the same command" (do $steps $home_behind | get 0) { host: asus, state: behind, needs: [home], command: "system-switch asus --with-home" }))
+
+  # The closures come from evaluating the flake. On a workstation `nix` is
+  # iets, whose fetchTarball cannot unpack the zip Den fetches, so every
+  # evaluation goes to the real Nix: a nix stub that fails as iets did
+  # (2026-12-05) unless IETS_NIX_FALLBACK=always answers with the closures.
+  [
+    "#!/bin/sh"
+    "if [ \"$IETS_NIX_FALLBACK\" != always ]; then"
+    "  echo \"error: cannot unpack input 'type=tarball&url=https://example/x.zip': cannot read the tarball\" >&2"
+    "  exit 1"
+    "fi"
+    $"cat '($closures)'"
+  ] | str join "\n" | save ($bin | path join nix)
+  ^chmod +x ($bin | path join nix)
+  let evaluated = (with-env { PATH: $path, LUVUS_DELIVER_CLOSURES: "" } { do $steps $generations })
+  rm ($bin | path join nix)
+  $failures = ($failures | append (expect "the hosts' closures are evaluated by the real Nix, not iets" $evaluated [
+    { host: asus, state: behind, needs: [system], command: "system-switch asus --with-home" }
+    { host: homelab, state: current, needs: [], command: null }
+  ]))
 
   # Pruning runs last and never from under the delivery. A task worktree on
   # the delivered commit is what pruning deletes; on 2026-12-04 it was the
@@ -351,6 +392,68 @@ def main [script: path] {
   ["#!/bin/sh" "[ \"$1\" = canary ] || exit 255"] | append (open --raw ($bin | path join ssh) | lines | skip 1) | str join "\n" | save --force ($bin | path join ssh)
   let local = (with-env { LUVUS_DELIVER_HOST: homelab } { do $canary canary-local "hosts/shared.nix" false })
   $failures = ($failures | append (expect "a delivery run on the canary asks it directly" [$local.result.exit_code ($local.result.stdout | str contains "✓ canary-first: homelab deployed")] [0 true]))
+
+  # Cutover GitHub path (wait-nixbot, report-check, delivery-progress): when
+  # origin points at github.com, the delivery polls gh check-runs until both
+  # nixbot checks complete, printing each transition and writing PST_FILE.
+  let gh_origin = ($tmp | path join "github.com" "schlich" "dotfiles.git")
+  mkdir ($gh_origin | path dirname)
+  ^git clone --quiet --bare $origin $gh_origin
+  ^git -C $repo remote set-url origin $gh_origin
+  let nixbot_url = "https://nixbot.example/repos/github/schlich/dotfiles/builds/42"
+  let gh_polls = ($tmp | path join gh-polls)
+  [
+    "#!/bin/sh"
+    "if [ \"$1\" = repo ]; then echo 'schlich/dotfiles'; exit 0; fi"
+    "name=''"
+    "for arg; do case \"$arg\" in check_name=*) name=${arg#check_name=} ;; esac; done"
+    $"polls='($gh_polls)'"
+    $"url='($nixbot_url)'"
+    "if [ \"$name\" = nixbot/nix-eval ]; then"
+    "  if [ ! -f \"$polls\" ]; then"
+    "    echo 1 > \"$polls\""
+    "    printf '{\"check_runs\":[{\"id\":10,\"name\":\"nixbot/nix-eval\",\"status\":\"in_progress\",\"conclusion\":null,\"started_at\":\"2026-12-05T10:00:00Z\",\"completed_at\":null,\"details_url\":\"%s\",\"html_url\":\"%s\"}]}' \"$url\" \"$url\""
+    "  else"
+    "    echo 2 > \"$polls\""
+    "    printf '{\"check_runs\":[{\"id\":10,\"name\":\"nixbot/nix-eval\",\"status\":\"completed\",\"conclusion\":\"success\",\"started_at\":\"2026-12-05T10:00:00Z\",\"completed_at\":\"2026-12-05T10:01:00Z\",\"details_url\":\"%s\",\"html_url\":\"%s\"}]}' \"$url\" \"$url\""
+    "  fi"
+    "elif [ \"$name\" = nixbot/nix-build ]; then"
+    "  if [ \"$(cat \"$polls\" 2>/dev/null)\" = 2 ]; then"
+    "    printf '{\"check_runs\":[{\"id\":11,\"name\":\"nixbot/nix-build\",\"status\":\"completed\",\"conclusion\":\"success\",\"started_at\":\"2026-12-05T10:01:00Z\",\"completed_at\":\"2026-12-05T10:03:00Z\",\"details_url\":\"%s\",\"html_url\":\"%s\"}]}' \"$url\" \"$url\""
+    "  else"
+    "    echo '{\"check_runs\":[]}'"
+    "  fi"
+    "fi"
+  ] | str join "\n" | save ($bin | path join gh)
+  ^chmod +x ($bin | path join gh)
+  let nixbot_pst = ($tmp | path join nixbot-pst.jsonl)
+  let nixbot_head = (do $case nixbot-progress { "docs/guide.md": "# Guide\n\nNixbot progress.\n" })
+  let nixbot_run = (with-env { PATH: $path, PST_FILE: $nixbot_pst } { do $run [--repo $repo --poll "10ms"] })
+  let nixbot_reports = (if ($nixbot_pst | path exists) { open --raw $nixbot_pst | lines | each { from json } | select id state msg } else { [] })
+  $failures = ($failures | append (expect "the GitHub nixbot wait loop reports check transitions, delivers, and writes PST_FILE" [
+    $nixbot_run.exit_code
+    ($nixbot_run.stdout | str contains "nixbot/nix-eval · in_progress after ")
+    ($nixbot_run.stdout | str contains $nixbot_url)
+    ($nixbot_run.stdout | str contains "nixbot/nix-build · missing after ")
+    ($nixbot_run.stdout | str contains $"nixbot/nix-eval · success after 60 sec · ($nixbot_url)")
+    ($nixbot_run.stdout | str contains $"nixbot/nix-build · success after 120 sec · ($nixbot_url)")
+    ($nixbot_run.stdout | str contains "Delivered: main is now ")
+    (^git -C $gh_origin rev-parse main | str trim)
+    ($nixbot_reports | select id state)
+    (($nixbot_reports | where id == "nixbot/nix-eval" | get -o 0.msg | default "") | str contains $nixbot_url)
+  ] [
+    0 true true true true true true $nixbot_head
+    [
+      { id: "nixbot/nix-eval", state: working }
+      { id: "nixbot/nix-build", state: working }
+      { id: "nixbot/nix-eval", state: done }
+      { id: "nixbot/nix-build", state: done }
+    ]
+    true
+  ]))
+  rm ($bin | path join gh)
+  ^git -C $repo remote set-url origin $origin
+  ^git -C $repo push --quiet origin main
 
   # Started in the worktree that has the delivered branch checked out, as a
   # hand-run delivery from luvus's integration worktree is, it still prunes:

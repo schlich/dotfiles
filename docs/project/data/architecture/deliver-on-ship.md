@@ -74,13 +74,13 @@ from asus, so this could happen with any ship there.
 - Pruning deletes the task worktree a ship started in. So `luvus-ship` changes
   to the main checkout before delivering, and `luvus-deliver` works from there
   and prunes last, after the canary, the ledger, and the host report (t101).
-  Before that fix, t102's delivery landed but then failed on its missing
-  working directory. A delivery started by hand inside a worktree that `main`
-  holds leaves pruning for later and prints what to run.
+  Before that fix, t102's delivery landed but then failed on its missing working
+  directory. A delivery started by hand inside a worktree that `main` holds
+  leaves pruning for later and prints what to run.
 - With two hosts delivering, a host's `luvus/integration` is often behind
-  `main`. The autopilot delivers only a branch with commits `main` lacks
-  (t104). Before that, homelab delivered its stale branch as an empty merge of
-  `main` (`7f2f9a35`), and the push collided with asus's t101 delivery.
+  `main`. The autopilot delivers only a branch with commits `main` lacks (t104).
+  Before that, homelab delivered its stale branch as an empty merge of `main`
+  (`7f2f9a35`), and the push collided with asus's t101 delivery.
 
 ## Key references
 

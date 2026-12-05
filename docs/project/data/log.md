@@ -6,83 +6,93 @@ to the current day's group.
 
 ## 2026-12-05
 
+- **Tooling**: The workflow-status plugin moved into jj-graph
+  (`github:schlich/jj-graph`, `.opencode/plugins/jj-graph/workflow/`), and
+  `plugins/workflow-status` is gone (t117). OpenCode's jj-graph plugin entry now
+  carries the workflow views, with their programs named by store path through
+  `opencode-plugin.withWorkflowTools`. Its CI section groups checks under one
+  heading per reporter, worst first, and folds passed and skipped checks into
+  one row per group.
+- **Delivery**: The `iwe-project-graph` flake check gates this graph (t116):
+  normalize must be a no-op, schemas must validate, no link may break, and every
+  document under a hub's directory must be included. It found [plans](plans.md)
+  and [bugs](bugs.md) including none of their 18 documents, their links stacked
+  on consecutive lines; they now have one link per paragraph.
 - **Tooling**: Updated Rex from snapshot to stable 1.0 (`1.0.1`), added
-  `rex-attach` (`github:nivox/rex-attach`), and integrated Rex into Luvus
-  ([Rex integration in Luvus](features/rex-luvus.md)): a `REX` sidebar dock,
+  `rex-attach` (`github:nivox/rex-attach`), and integrated Rex into Luvus ([Rex
+  integration in Luvus](features/rex-luvus.md)): a `REX` sidebar dock,
   `bottom-right` bar widget, `luvus-rex` event watcher, and pane actions for
-  attach, capture, port forwarding, and closing blocks across local and
-  remote `dotfiles.rex.hosts`.
-- **Delivery**: GitHub issues become luvus tasks (t107). `luvus-issue N`
-  claims an issue (assignee, `in-progress` label, a comment) and starts an
-  OpenCode worker on the `jj-graph-workflow` skill, jjr's six-phase
-  lifecycle through jj-graph's dry-run tools; homelab's `luvus-issue sync`
-  claims issues labelled `agent-ready` for the autopilot, which now starts a
-  task with the agent its `agent NAME` note names. OpenCode takes jj-graph's
-  plugin from the flake, and `jjr.verify-command` is `prek run --all-files`
-  in this repository.
-- **Terminal**: Updated [marimo notebooks in Rex](features/rex-notebooks.md)
-  for the marimo host protocol
+  attach, capture, port forwarding, and closing blocks across local and remote
+  `dotfiles.rex.hosts`.
+- **Delivery**: GitHub issues become luvus tasks (t107). `luvus-issue N` claims
+  an issue (assignee, `in-progress` label, a comment) and starts an OpenCode
+  worker on the `jj-graph-workflow` skill, jjr's six-phase lifecycle through
+  jj-graph's dry-run tools; homelab's `luvus-issue sync` claims issues labelled
+  `agent-ready` for the autopilot, which now starts a task with the agent its
+  `agent NAME` note names. OpenCode takes jj-graph's plugin from the flake, and
+  `jjr.verify-command` is `prek run --all-files` in this repository.
+- **Terminal**: Updated [marimo notebooks in Rex](features/rex-notebooks.md) for
+  the marimo host protocol
   ([marimo#12224](https://github.com/marimo-team/marimo/pull/12224)). Packaged
   marimo now tracks upstream `main` with host API extensions, Rex loads a
-  server-side `marimo_host_record` action, and `notebook open HOST:PATH`
-  bridges remote edit servers into local `$XDG_STATE_HOME/marimo/hosts-v1`
-  discovery via `notebook-bridge`.
+  server-side `marimo_host_record` action, and `notebook open HOST:PATH` bridges
+  remote edit servers into local `$XDG_STATE_HOME/marimo/hosts-v1` discovery via
+  `notebook-bridge`.
 - **Tooling**: `job-log` jobs survive a harness restart (t98, replacing the
   `job-unit` draft of t36). Where Rex runs, a job now runs by default in a
   kept-open Rex terminal whose program, `job-runner.nu`, writes the log, the
   status reports, and the outcome itself, instead of a follower inside the
   Nushell MCP server that died with it. A closure that needs the session's
-  variables or commands stays a session job, and says so; `--memory-max`
-  caps a job's memory in its own systemd scope, and `watch-job` asks Rex
-  whether a job's runner still runs.
+  variables or commands stays a session job, and says so; `--memory-max` caps a
+  job's memory in its own systemd scope, and `watch-job` asks Rex whether a
+  job's runner still runs.
 - **Tooling**: Planned and built [a desktop part for the workflow-status
-  plugin](plans/20261205-opencode-workflow-status-desktop.md). A server part
-  now collects, and the TUI and the desktop app read it over the plugin's RPC;
-  the desktop app shows a composer pill and a Workflow tab. Delivered to asus,
-  with a follow-up that answers the RPC in plain JSON; it awaits a try in the
-  desktop app.
+  plugin](plans/20261205-opencode-workflow-status-desktop.md). A server part now
+  collects, and the TUI and the desktop app read it over the plugin's RPC; the
+  desktop app shows a composer pill and a Workflow tab. Delivered to asus, with
+  a follow-up that answers the RPC in plain JSON; it awaits a try in the desktop
+  app.
 - **Architecture**: [Deliver on ship](architecture/deliver-on-ship.md). On a
   host whose autopilot does not deliver (asus), `luvus-ship` now merges
   `origin/main` in, merges the task, and delivers in one run. Only homelab's
-  autopilot merges dotfiles tasks on its own. A ship on asus had left t99
-  merged in asus's own `luvus/integration`, where nothing would push it.
-- **Bug**: [iets cannot unpack .zip inputs](bugs/iets-cannot-unpack-zip-inputs.md).
-  `luvus-deliver`'s host listing fails on locked GitHub `.zip` inputs that are
-  not in the store yet.
+  autopilot merges dotfiles tasks on its own. A ship on asus had left t99 merged
+  in asus's own `luvus/integration`, where nothing would push it.
+- **Bug**: [iets cannot unpack .zip
+  inputs](bugs/iets-cannot-unpack-zip-inputs.md). `luvus-deliver`'s host listing
+  fails on locked GitHub `.zip` inputs that are not in the store yet.
 - **Delivery**: `luvus-deliver` works from the main checkout and prunes last
   (t101). Pruning had deleted the worktree a delivery ran from, so the steps
-  after it failed and the canary check could be skipped
-  ([Deliver on ship](architecture/deliver-on-ship.md)).
-- **Delivery**: the autopilot delivers only a `luvus/integration` with
-  commits `main` lacks (t104). homelab had delivered its stale branch, which
-  asus's deliveries had passed, as an empty merge.
+  after it failed and the canary check could be skipped ([Deliver on
+  ship](architecture/deliver-on-ship.md)).
+- **Delivery**: the autopilot delivers only a `luvus/integration` with commits
+  `main` lacks (t104). homelab had delivered its stale branch, which asus's
+  deliveries had passed, as an empty merge.
 - **Delivery**: `luvus-ship` and `luvus-deliver` declare `main` with `--env`
-  (t105). Nushell restores a script's starting directory when `main`
-  returns, so a ship whose worktree pruning had deleted exited 1 after a
-  delivery that succeeded. A delivery started in the integration worktree
-  prunes again.
+  (t105). Nushell restores a script's starting directory when `main` returns, so
+  a ship whose worktree pruning had deleted exited 1 after a delivery that
+  succeeded. A delivery started in the integration worktree prunes again.
 
 ## 2026-11-26
 
 - **Terminal**: Prepared [marimo notebooks in Rex](features/rex-notebooks.md).
-  `notebook open` serves a repository's notebooks from a Rex terminal on asus
-  or homelab, in the project's Python environment, and opens them in the
-  browser on asus, through `rex forward open` for homelab. The change awaits
-  validation and delivery.
+  `notebook open` serves a repository's notebooks from a Rex terminal on asus or
+  homelab, in the project's Python environment, and opens them in the browser on
+  asus, through `rex forward open` for homelab. The change awaits validation and
+  delivery.
 
 ## 2026-11-24
 
 - **Tooling**: jj-graph's normalizer moved, with its history, to
-  github:schlich/jj-graph as `crates/jj-shape`, and its feature, both
-  plans, and the normal-form decision moved with it. This repository takes it
-  from the `jj-graph` flake input, and jj runs it as `jj shape`.
+  github:schlich/jj-graph as `crates/jj-shape`, and its feature, both plans, and
+  the normal-form decision moved with it. This repository takes it from the
+  `jj-graph` flake input, and jj runs it as `jj shape`.
 
 ## 2026-11-23
 
 - **Homelab**: Configured private Gerrit with tailnet sign-in and Git over
   HTTPS. Activation awaits delivery.
-- **Tooling**: Packaged the upstream Jujutsu description generator and added
-  the `jj ai-describe` alias. It asks Claude Code (Haiku by default) instead of
+- **Tooling**: Packaged the upstream Jujutsu description generator and added the
+  `jj ai-describe` alias. It asks Claude Code (Haiku by default) instead of
   `llm`, so a Claude subscription covers it without API keys.
 - **Version control**: Configured KDiff3 for `jj resolve` to show the common
   ancestor, both sides, and the editable merge result together.
@@ -97,10 +107,11 @@ to the current day's group.
   In a repository colocated with jj, each luvus task worktree is a jj workspace
   on the task branch, and `luvus-jj sync` moves that branch before the gate;
   this repository's tasks make their changes with jj again.
-- **Architecture**: [Embedded server homes](architecture/embedded-server-homes.md)
-  records homelab's home moving into its system, so the canary deploys it;
-  [Configuration factory](architecture/configuration-factory.md) keeps
-  standalone homes for workstations.
+- **Architecture**: [Embedded server
+  homes](architecture/embedded-server-homes.md) records homelab's home moving
+  into its system, so the canary deploys it; [Configuration
+  factory](architecture/configuration-factory.md) keeps standalone homes for
+  workstations.
 
 ## 2026-11-21
 
@@ -108,9 +119,8 @@ to the current day's group.
   homelab stops serving it on the tailnet's 8443, and its source and its two
   checks are removed; Fieldnotes' CI panel covers the same view.
 - **Architecture**: [Delivery risk](architecture/delivery-risk.md) no longer
-  asks Jev. `luvus-deliver` stops for approval only on its approval paths,
-  high- or critical-risk configuration reaching several hosts, or an unknown
-  reach.
+  asks Jev. `luvus-deliver` stops for approval only on its approval paths, high-
+  or critical-risk configuration reaching several hosts, or an unknown reach.
 
 ## 2026-11-19
 
@@ -159,10 +169,10 @@ to the current day's group.
 - **Delivery**: The product page, the nixbot, homelab-builds, and
   session-environment docs, and the pull request template describe the luvus
   gate, `luvus-deliver`, and nixbot instead of `ci land`.
-- **Bug**:
-  [The staged switch crashes on socket units](bugs/staged-switch-crashes-on-socket-units.md);
-  homelab's dead-man reverted `807fe228` when nixbot.socket restarted, and the
-  watch now judges units without a restart count or a result.
+- **Bug**: [The staged switch crashes on socket
+  units](bugs/staged-switch-crashes-on-socket-units.md); homelab's dead-man
+  reverted `807fe228` when nixbot.socket restarted, and the watch now judges
+  units without a restart count or a result.
 - **Delivery**: homelab runs the fixed watch since `1860874b`, delivered with
   nixbot's root rule held at `jj-*` so that the old watch could stage it; the
   delivery after it restores `luvus/*`.
@@ -182,8 +192,8 @@ to the current day's group.
   output, the show-me skill, the Discord digest (off until its secret exists),
   the Cachix cache in CI, the staged switch's TLA+ model, Helix on homelab, and
   Zed's removal. The rest was closed as superseded or stale.
-- **Delivery**:
-  [Commute jj-graph's edits of one file](https://github.com/schlich/jj-graph/blob/main/crates/jj-shape/docs/plans/20261020-jj-graph-commutation.md)
+- **Delivery**: [Commute jj-graph's edits of one
+  file](https://github.com/schlich/jj-graph/blob/main/crates/jj-shape/docs/plans/20261020-jj-graph-commutation.md)
   done.
 
 ## 2026-10-24
@@ -194,30 +204,30 @@ to the current day's group.
 
 ## 2026-10-20
 
-- **Plan**:
-  [Commute jj-graph's edits of one file](https://github.com/schlich/jj-graph/blob/main/crates/jj-shape/docs/plans/20261020-jj-graph-commutation.md);
+- **Plan**: [Commute jj-graph's edits of one
+  file](https://github.com/schlich/jj-graph/blob/main/crates/jj-shape/docs/plans/20261020-jj-graph-commutation.md);
   two changes that touch one file keep their order only when jj cannot move each
   past the other, with mergiraf as an opt-in structural fallback.
-- **Delivery**:
-  [Make nixbot's GitHub App and secrets declarative](plans/20261019-nixbot-app-declarative.md)
-  done: release 2026.10.20.3 turned nixbot on at homelab, which builds every
-  push and reports `nixbot/nix-eval` and `nixbot/nix-build` on GitHub.
+- **Delivery**: [Make nixbot's GitHub App and secrets
+  declarative](plans/20261019-nixbot-app-declarative.md) done: release
+  2026.10.20.3 turned nixbot on at homelab, which builds every push and reports
+  `nixbot/nix-eval` and `nixbot/nix-build` on GitHub.
 
 ## 2026-10-19
 
-- **Plan**:
-  [Make nixbot's GitHub App and secrets declarative](plans/20261019-nixbot-app-declarative.md);
-  `nixbot-register` creates the App from the flake's manifest and stores its
-  secrets with agenix for homelab.
+- **Plan**: [Make nixbot's GitHub App and secrets
+  declarative](plans/20261019-nixbot-app-declarative.md); `nixbot-register`
+  creates the App from the flake's manifest and stores its secrets with agenix
+  for homelab.
 - **Architecture**: Recorded [host secrets](architecture/host-secrets.md):
   agenix with each host's OpenSSH key, chosen over Clan vars for pull-based
   deploys.
 
 ## 2026-10-16
 
-- **Bug**:
-  [The CI dashboard's exploration hid the page behind a GitHub tab](bugs/ci-dashboard-exploration-hides-the-page.md);
-  its keyboard actions no longer press links that open new tabs.
+- **Bug**: [The CI dashboard's exploration hid the page behind a GitHub
+  tab](bugs/ci-dashboard-exploration-hides-the-page.md); its keyboard actions no
+  longer press links that open new tabs.
 - **Delivery**: Added Stately's hosted MCP server to shared AI client
   configuration; it is available on `main`.
 - **Delivery**: [Reactive CI and Nix dashboard](features/ci-nix-dashboard.md)
@@ -229,9 +239,9 @@ to the current day's group.
 - **Onboarding**: Filled Users, Constraints, and Authoring rules in
   [product](product.md) from the setup interview and removed the example
   documents.
-- **Architecture**: Recorded
-  [generation provenance](architecture/generation-provenance.md): hosts log
-  which commit produced each generation beside it, not in the closure.
+- **Architecture**: Recorded [generation
+  provenance](architecture/generation-provenance.md): hosts log which commit
+  produced each generation beside it, not in the closure.
 
 ## 2026-08-01
 
