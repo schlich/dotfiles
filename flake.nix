@@ -46,6 +46,30 @@
     agents.inputs.clients.inputs.llm-agents.inputs.nixpkgs.follows = "system/nixpkgs";
     agents.inputs.clients.inputs.continuum-ide.inputs.nixpkgs.follows = "system/nixpkgs";
     agents.inputs.clients.inputs.paseo.inputs.nixpkgs.follows = "system/nixpkgs";
+
+    # One copy of each shared dependency. Never override an input that its own
+    # upstream's inputs follow (clan-core's flake-parts and treefmt-nix): a
+    # flake taking this one as an input, such as Checkmate, then fails to lock,
+    # though this flake's own lock succeeds. Left apart on purpose: den's
+    # gen-algebra (it builds every host), helix-steel's pinned nixpkgs and
+    # rust-overlay, and tangled's own pins.
+    terminal.inputs.shell.inputs.nushellWith.inputs.crane.follows = "builds/iets/crane";
+    terminal.inputs.shell.inputs.xs.inputs.crane.follows = "builds/iets/crane";
+    agents.inputs.clients.inputs.llm-agents.inputs.flake-parts.follows = "system/clan-core/flake-parts";
+    terminal.inputs.shell.inputs.xs.inputs.flake-parts.follows = "system/clan-core/flake-parts";
+    terminal.inputs.luvus.inputs.flake-utils.inputs.systems.follows =
+      "agents/clients/llm-agents/systems";
+    agents.inputs.clients.inputs.llm-agents.inputs.treefmt-nix.follows = "system/clan-core/treefmt-nix";
+    builds.inputs.nix-grpc-store.inputs.niks3.inputs.treefmt-nix.follows =
+      "system/clan-core/treefmt-nix";
+    builds.inputs.gen-inspect.inputs.gen-scope.inputs.gen-algebra.follows =
+      "builds/gen-inspect/gen-program/gen-algebra";
+    builds.inputs.gen-inspect.inputs.gen-select.inputs.gen-algebra.follows =
+      "builds/gen-inspect/gen-program/gen-algebra";
+    builds.inputs.gen-inspect.inputs.gen-scope.inputs.gen-identity.follows =
+      "builds/gen-inspect/gen-program/gen-identity";
+    terminal.inputs.multiplexer.inputs.rex-attach.inputs.rust-overlay.follows =
+      "terminal/shell/xs/rust-overlay";
   };
 
   outputs =
