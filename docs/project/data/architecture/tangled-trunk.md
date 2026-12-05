@@ -44,7 +44,9 @@ It supersedes [GitHub trunk](github-trunk.md).
   is held by the `tangled-gate` flake check and the `gate-guarantees`
   mitigation, which replaced `ruleset-guarantees`.
 - **Mirror**: `luvus-deliver` pushes `main` to GitHub after each delivery; a
-  failed mirror push is reported and undoes nothing.
+  failed mirror push is reported and undoes nothing. Once every checkout's
+  `origin` was the knot, its nixbot path and `.github/rulesets/` were deleted
+  (t44), so GitHub gates nothing.
 - **Hosts** read `main` from the knot's tailnet HTTPS clone URL. Because
   MagicDNS resolves both nodes into `100.64.0.0/10`, `knot-rs` sets
   `http.block_private_addresses = false` and `spindle` runs with
