@@ -20,6 +20,10 @@ to the current day's group.
 - **Bug**: [iets cannot unpack .zip inputs](bugs/iets-cannot-unpack-zip-inputs.md).
   `luvus-deliver`'s host listing fails on locked GitHub `.zip` inputs that are
   not in the store yet.
+- **Delivery**: `luvus-deliver` works from the main checkout and prunes last
+  (t101). Pruning had deleted the worktree a delivery ran from, so the steps
+  after it failed and the canary check could be skipped
+  ([Deliver on ship](architecture/deliver-on-ship.md)).
 
 ## 2026-11-26
 

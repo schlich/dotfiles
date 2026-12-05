@@ -71,6 +71,12 @@ from asus, so this could happen with any ship there.
   them into a branch nothing pushed.
 - Delivery from asus still prunes worktrees that `main` holds. An empty task
   worktree whose branch sits on the delivered commit is removed with them.
+- Pruning deletes the task worktree a ship started in. So `luvus-ship` changes
+  to the main checkout before delivering, and `luvus-deliver` works from there
+  and prunes last, after the canary, the ledger, and the host report (t101).
+  Before that fix, t102's delivery landed but then failed on its missing
+  working directory. A delivery started by hand inside a worktree that `main`
+  holds leaves pruning for later and prints what to run.
 
 ## Key references
 
