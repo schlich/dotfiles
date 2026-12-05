@@ -6,18 +6,21 @@
   ...
 }:
 
-# Rex, the terminal multiplexer, from its prebuilt snapshot flake: the rex
-# command, its xterm-rex terminfo entry in ~/.terminfo, and a personal server
-# as the `rex` systemd user service. `loginctl enable-linger` keeps the
-# server running while logged out. Agents get what `rex skill setup` would
-# install: the rex skill, and a SessionStart hook in Claude Code and Codex.
+# Rex 1.0, the terminal multiplexer, from its prebuilt stable flake: the rex
+# command, its xterm-rex terminfo entry in ~/.terminfo, a personal server as
+# the `rex` systemd user service, `rex-attach` for interactive terminal attach
+# on Linux, and the Luvus `dotfiles.rex` module (./luvus). `loginctl
+# enable-linger` keeps the server running while logged out. Agents get what
+# `rex skill setup` would install: the rex skill, and a SessionStart hook in
+# Claude Code and Codex.
 #
-# Rex has no interactive client for Linux yet; Rex.app on macOS is the only
-# one released. Here `rex` is the command-line client, and `-S LABEL` sends a
-# command to one of the hosts below instead of this machine's server.
+# `-S LABEL` sends a `rex` command to one of the hosts below instead of this
+# machine's server; interactive attach on a remote host runs `rex-attach` over
+# `ssh -t`.
 let
   cfg = config.dotfiles.rex;
   rex = lib.getExe config.programs.rex.package;
+  rexAttach = inputs.rex-attach.packages.${pkgs.stdenv.hostPlatform.system}.default;
   jq = lib.getExe pkgs.jq;
 
   # What `rex skill setup` installs, generated from the package at build time
@@ -97,7 +100,9 @@ in
   imports = [
     inputs.rex.homeManagerModules.default
     # `notebook`: marimo notebooks in Rex terminals, here or on a host.
-    ./rex-notebooks
+    ../rex-notebooks
+    # Luvus sidebar dock, bar widget, and pane actions for Rex sessions.
+    ./luvus
   ];
 
   options.dotfiles.rex.initLuaFiles = lib.mkOption {
@@ -188,6 +193,12 @@ in
       ''
     );
 
+    home.packages = [ rexAttach ];
+
+    dotfiles.nixpkgsWatch.rex-attach = {
+      inherit (rexAttach) version;
+      reason = "replace the rex-attach input's package in modules/tooling/terminals/rex/default.nix and rex/luvus/default.nix with pkgs.rex-attach and drop the rex-attach input";
+    };
     dotfiles.nixpkgsWatchExempt.rex = "the vendor's prebuilt, closed-source release; nixpkgs' rex is an unrelated Perl tool";
   };
 }

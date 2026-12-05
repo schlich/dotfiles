@@ -4,6 +4,7 @@
   inputs = {
     shell.url = "path:./shell";
     vcs.url = "path:./vcs";
+    multiplexer.url = "path:./multiplexer";
     # Mission control TUI for AI coding agents; not in nixpkgs.
     luvus.url = "github:RizRiyz/luvus";
     # Web terminal server with session dashboard; not in nixpkgs
@@ -16,11 +17,6 @@
       url = "github:OneNoted/taskers/v0.7.0";
       flake = false;
     };
-    # Helix (Steel) plugin and companion Rex Lua module for Rex terminal
-    # workspace integration
-    rex-hx = {
-      url = "github:schlich/rex-hx";
-    };
   };
 
   # `sources` are this group's inputs, with those of the groups inside it,
@@ -32,11 +28,13 @@
         "self"
         "shell"
         "vcs"
+        "multiplexer"
       ];
       nested = group: builtins.mapAttrs (_: path: "${group}/${path}") inputs.${group}.paths;
     in
     {
-      sources = own // inputs.shell.sources // inputs.vcs.sources;
-      paths = builtins.mapAttrs (name: _: name) own // nested "shell" // nested "vcs";
+      sources = own // inputs.shell.sources // inputs.vcs.sources // inputs.multiplexer.sources;
+      paths =
+        builtins.mapAttrs (name: _: name) own // nested "shell" // nested "vcs" // nested "multiplexer";
     };
 }

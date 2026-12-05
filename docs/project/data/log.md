@@ -6,6 +6,12 @@ to the current day's group.
 
 ## 2026-12-05
 
+- **Tooling**: Updated Rex from snapshot to stable 1.0 (`1.0.1`), added
+  `rex-attach` (`github:nivox/rex-attach`), and integrated Rex into Luvus
+  ([Rex integration in Luvus](features/rex-luvus.md)): a `REX` sidebar dock,
+  `bottom-right` bar widget, `luvus-rex` event watcher, and pane actions for
+  attach, capture, port forwarding, and closing blocks across local and
+  remote `dotfiles.rex.hosts`.
 - **Delivery**: GitHub issues become luvus tasks (t107). `luvus-issue N`
   claims an issue (assignee, `in-progress` label, a comment) and starts an
   OpenCode worker on the `jj-graph-workflow` skill, jjr's six-phase
@@ -85,6 +91,8 @@ to the current day's group.
   in its place: secret recipients, ruleset guarantees, the boot menu's rollback,
   the changed classifier's own verdict, and canary first, which waits for
   homelab to deploy the commit before any other host switches.
+- **Delivery** adds live GitHub check states and nixbot attribute progress to
+  `luvus-deliver` and `watch-job`.
 - **Architecture**: [luvus jj workspaces](architecture/luvus-jj-workspaces.md).
   In a repository colocated with jj, each luvus task worktree is a jj workspace
   on the task branch, and `luvus-jj sync` moves that branch before the gate;

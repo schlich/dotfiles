@@ -29,3 +29,5 @@ it as `jj shape`.
 [Traces of ci landings](features/ci-traces.md)
 
 [marimo notebooks in Rex](features/rex-notebooks.md)
+
+[Rex integration in Luvus](features/rex-luvus.md)
