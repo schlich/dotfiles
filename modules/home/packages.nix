@@ -129,7 +129,7 @@ in
     eilmeldung
     acreomApp
     super-productivity
-    jabref
+    pubs
     element-desktop
     discord
     github-desktop

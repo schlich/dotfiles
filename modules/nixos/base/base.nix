@@ -4,7 +4,6 @@
   imports = [
     ./core.nix
     ../workstation/memory-guard.nix
-    ../workstation/jabref-browser.nix
   ];
 
   environment.systemPackages = [ pkgs.google-chrome ];
