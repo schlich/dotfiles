@@ -49,15 +49,19 @@ def main [script: string] {
   }
 
   let change = {|id: string, at: int| { change: $id, sha: $"sha-($id)", bookmark: $"push-($id)", committed: $at } }
+  let three = [(do $change bbbb 300) (do $change cccc 100) (do $change dddd 200)]
   let ready_cases = [
-    [name changes expect];
-    ['no ready change picks nothing' [] null]
-    ['the oldest ready change goes first' [(do $change bbbb 300) (do $change cccc 100) (do $change dddd 200)] cccc]
+    [name changes skip expect];
+    ['no ready change picks nothing' [] null null]
+    ['the oldest ready change goes first' $three null cccc]
+    ['a failed change does not hold back newer ones' $three sha-cccc dddd]
+    ['a failed change alone leaves nothing to pick' [(do $change cccc 100)] sha-cccc null]
   ]
   for c in ($ready_cases | enumerate) {
     let f = ($dir | path join $"ready-($c.index).json")
     $c.item.changes | to json | save $f
-    let r = (^nu --no-config-file $script plan-ready $f | complete)
+    let skip = if $c.item.skip == null { [] } else { [--skip $c.item.skip] }
+    let r = (^nu --no-config-file $script plan-ready $f ...$skip | complete)
     let got = (try { $r.stdout | from json | get -o change } catch { 'unparsable' })
     $failures += (report ($r.exit_code == 0 and $got == $c.item.expect) $"autodeliver ready: ($c.item.name)" $"got ($got | to nuon) stderr: ($r.stderr | str trim)")
   }
@@ -121,19 +125,36 @@ def main [script: string] {
   let asked = (open --raw $calls | lines | where $it =~ '^luvus-deliver')
   $failures += (report ($delivered.exit_code == 0 and $asked == [$"luvus-deliver --repo ($checkout) --rev ($ready)"]) 'autodeliver deliver: runs luvus-deliver --rev for the picked change' $"($asked | to nuon) ($delivered.stderr | str trim)")
   $failures += (report ((do $state_now | get -o next) == null and ((do $run [log]).stdout | str contains 'delivered')) 'autodeliver deliver: clears the pick and logs the delivery')
+  # The bookmark is tracked first, so luvus-deliver may rebase its commits.
+  let tracked = (do $jj_in $checkout [bookmark list --tracked -T 'name ++ "\n"'] | get stdout | lines)
+  $failures += (report ($tracked | any {|b| $b starts-with 'push-' }) 'autodeliver deliver: tracks the change bookmark first' ($tracked | to nuon))
 
   # A failed delivery is remembered by its commit and not retried.
   let pick_again = (do $run [once --locked])
   let failed = (with-env { DELIVER_EXIT: '1' } { do $run [deliver] })
   let after = (do $run [once --locked])
-  $failures += (report ($failed.exit_code != 0 and (do $state_now | get -o failed.sha) != null and ($after.stdout | str contains 'stalled')) 'autodeliver: a failed change is not retried until it moves' $"failed: ($failed.exit_code) state: (do $state_now | to nuon) after: ($after.stdout | str trim)")
+  $failures += (report ($failed.exit_code != 0 and (do $state_now | get -o failed.sha) != null and ($after.stdout | str contains 'idle:') and (do $state_now | get -o next) == null) 'autodeliver: a failed change is not retried until it moves' $"failed: ($failed.exit_code) state: (do $state_now | to nuon) after: ($after.stdout | str trim)")
+
+  # A newer change that opts in is delivered past the failed one.
+  do $jj_in $author [new 'trunk()' -m "ship more\n\nDeliver: auto"] | ignore
+  "more\n" | save ($author | path join more.md)
+  do $jj_in $author [git push --change @] | ignore
+  let newer = (do $jj_in $author [log --no-graph -r @ -T change_id] | get stdout)
+  let past = (do $run [once --locked])
+  $failures += (report ((do $state_now | get -o next.change) == $newer) 'autodeliver: a failed change does not stall newer ones' $"($past.stdout | str trim) state: (do $state_now | to nuon)")
+
+  # `retry` forgets the failure, and the failed change, the oldest, goes first again.
+  do $run [retry] | ignore
+  let retried = (do $run [once --locked])
+  $failures += (report ((do $state_now | get -o failed) == null and (do $state_now | get -o next.change) == $ready) 'autodeliver retry: the failed change is picked again' $"($retried.stdout | str trim) state: (do $state_now | to nuon)")
 
   # Paused, a pass picks nothing to start.
   do $run [pause] | ignore
   rm --force ($state | path join autodeliver state.nuon)
+  let before = (open --raw $calls | lines | where $it =~ '^systemctl --user start' | length)
   let paused = (do $run [once --locked])
   let starts = (open --raw $calls | lines | where $it =~ '^systemctl --user start' | length)
-  $failures += (report (($paused.stdout | str contains 'paused:') and $starts == 2) 'autodeliver: a paused pass starts nothing' $"($paused.stdout | str trim); starts: ($starts)")
+  $failures += (report (($paused.stdout | str contains 'paused:') and $starts == $before) 'autodeliver: a paused pass starts nothing' $"($paused.stdout | str trim); starts: ($before) -> ($starts)")
 
   rm --recursive $dir
   if $failures > 0 { exit 1 }

@@ -12,6 +12,13 @@
 # One delivery runs at a time, as systemd never runs a unit twice at once. A
 # change whose delivery failed waits until it moves; the failure is kept by
 # the commit its bookmark names afterwards, which a rebase may have moved.
+# Newer ready changes are delivered past it meanwhile, so one failure never
+# stalls the rest; `autodeliver retry` forgets the failure to try it again.
+#
+# Before delivering, the change's push-* bookmark is tracked in the
+# delivery checkout. jj counts an untracked remote bookmark's commits as
+# immutable, so luvus-deliver could not rebase a change that trunk() has
+# moved past.
 # It never resolves a conflict, pushes main itself, or switches a host: the
 # canary's own timer deploys what lands. Every action goes to events.jsonl
 # in its state directory (`autodeliver log`), and each delivery's output to
@@ -21,6 +28,7 @@
 #   autodeliver once                 one pass now (what the timer runs)
 #   autodeliver deliver [--force]    what DELIVER_UNIT runs
 #   autodeliver pause | resume | status
+#   autodeliver retry                forget the last failure, to try it again
 #   autodeliver log [--last N]       the actions it took
 #   autodeliver plan-ready CHANGES.json   the change it would pick
 #   autodeliver plan-deliver STATE.json   the delivery decision
@@ -72,9 +80,12 @@ export def deliver-plan [s: record]: nothing -> record {
 
 # The change to deliver among `changes`, each a record of change, sha,
 # bookmark, and committed (Unix seconds): the oldest, so a change is not
-# starved by newer ones; null when there is none.
-export def pick-ready [changes: list<any>]: nothing -> any {
-  if ($changes | is-empty) { null } else { $changes | sort-by committed change | first }
+# starved by newer ones, leaving out the commit `skip` names (the last
+# failed delivery), so a failure does not hold back the rest; null when
+# there is none.
+export def pick-ready [changes: list<any>, --skip: any]: nothing -> any {
+  let left = ($changes | where {|c| $skip == null or $c.sha != $skip })
+  if ($left | is-empty) { null } else { $left | sort-by committed change | first }
 }
 
 # ── State ────────────────────────────────────────────────────────────────
@@ -181,8 +192,8 @@ def ready-changes [repo: string] {
 # it has been quiet. Returns the decision.
 def pass [] {
   let repo = (repo)
-  let target = (pick-ready (ready-changes $repo))
   let state = (read-state)
+  let target = (pick-ready (ready-changes $repo) --skip $state.failed?.sha?)
   let d = (deliver-plan {
     head: $target.sha?, main: (main-commit $repo), seen: $state.seen?, failed: $state.failed?.sha?
     running: (delivery-running), now: (date now), quiet: (setting QUIET $QUIET | default '10min')
@@ -209,6 +220,13 @@ def --env deliver-change [repo: string, next: record] {
   record-event deliver-started { change: $next.change, head: $next.sha, log: $logfile }
   log $"delivering ($short) at ($next.sha | str substring 0..11); log: ($logfile)"
   report working deliver $"luvus-deliver --rev ($short)"
+  # Track the bookmark, so its commits are not immutable and luvus-deliver
+  # can rebase them onto trunk(). Tracking an already tracked bookmark only
+  # warns.
+  let tracked = (jj-quiet $repo bookmark track $"($next.bookmark)@origin")
+  if $tracked.exit_code != 0 {
+    $"autodeliver: could not track ($next.bookmark)@origin: ($tracked.stderr | str trim)\n" | save --append $logfile
+  }
   let r = (try { ^(tool $DELIVER luvus-deliver) --repo $repo --rev $next.change o+e>| tee { save --append $logfile } | complete } catch {|e| { exit_code: 1, stdout: $e.msg } })
   print $r.stdout
   let why = if $r.exit_code == 0 { null } else { $r.stdout | str trim | lines | last 3 | str join ' ' }
@@ -233,7 +251,7 @@ def --env deliver-change [repo: string, next: record] {
 # ── Commands ─────────────────────────────────────────────────────────────
 
 def main [] {
-  print 'usage: autodeliver once|deliver|pause|resume|status|log|plan-ready|plan-deliver (see the header of this script)'
+  print 'usage: autodeliver once|deliver|pause|resume|retry|status|log|plan-ready|plan-deliver (see the header of this script)'
 }
 
 # One pass now, under the lock so two never overlap.
@@ -265,6 +283,15 @@ def "main deliver" [
 }
 
 def "main pause" [] { touch (paused-file); log 'paused' }
+
+# Forget the last failed delivery, so its change is picked again as it is.
+def "main retry" [] {
+  let failed = (read-state | get -o failed)
+  if $failed == null { log 'no failed delivery to retry'; return }
+  save-state (read-state | upsert failed null)
+  record-event retry { change: $failed.change?, head: $failed.sha? }
+  log $"forgot the failed delivery of ($failed.change? | default '' | str substring 0..7); the next pass may pick it again"
+}
 def "main resume" [] { rm --force (paused-file); log 'resumed' }
 
 # The state the next pass starts from.
@@ -280,8 +307,11 @@ def "main log" [--last: int = 20] {
 }
 
 # Print the change pick-ready takes from a JSON list, as JSON.
-def "main plan-ready" [changes: path] {
-  pick-ready (open $changes) | to json
+def "main plan-ready" [
+  changes: path
+  --skip: string # the commit of the last failed delivery
+] {
+  pick-ready (open $changes) --skip $skip | to json
 }
 
 # Print deliver-plan's decision for the state in a JSON file, as JSON.
