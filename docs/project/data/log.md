@@ -4,6 +4,13 @@ The history of this workspace, newest first. The `ship` skill appends a dated
 group on every release; any skill that creates or retires a document adds a line
 to the current day's group.
 
+## 2026-12-06
+
+- **Agents**: The one OpenCode server runs on homelab, as OpenCode's shared
+  service, published on the tailnet at `https://homelab.TAILNET:4096` for the
+  desktop app on asus (paired with `opencode pair`); the `opencode-server` user
+  unit every home ran is gone.
+
 ## 2026-12-05
 
 - **Desktop**: Replaced JabRef with the command-line reference manager `pubs`

@@ -85,26 +85,9 @@ in
     };
   };
 
-  systemd.user.services.opencode-server = {
-    Unit = {
-      Description = "OpenCode HTTP server";
-      After = [ "network-online.target" ];
-      Wants = [ "network-online.target" ];
-      # Give up after five failed starts in five minutes instead of retrying
-      # a persistent failure forever; `systemctl --user restart` clears it.
-      StartLimitIntervalSec = 300;
-      StartLimitBurst = 5;
-    };
-    Service = {
-      ExecStart = "${config.programs.opencode.package}/bin/opencode serve --hostname 127.0.0.1 --port 4096";
-      Environment = [ "SECRETSPEC_REASON=OpenCode server service" ];
-      Restart = "on-failure";
-      RestartSec = "5s";
-    };
-    Install = {
-      WantedBy = [ "default.target" ];
-    };
-  };
+  # No OpenCode server here: the one server runs on homelab
+  # (modules/nixos/services/agent-servers/opencode-server.nix), where the
+  # desktop app connects over the tailnet.
 
   # Copies this workstation's Claude Code background tasks to the homelab
   # Fieldnotes wallpaper. The background-tasks hook (claude-code.nix) also
