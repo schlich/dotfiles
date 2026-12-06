@@ -1,5 +1,7 @@
 # ci-trace: the live trace timeline of job status reports, an http-nu
 # Datastar app (serve.nu, trace.nu, trace.css) and the command that serves it.
+# trace.nu reads jobs with watch-job's job-files.nu, which it finds at
+# ../watch-job/, so the two keep that layout under share/.
 {
   lib,
   stdenvNoCC,
@@ -10,20 +12,22 @@ stdenvNoCC.mkDerivation {
   pname = "ci-trace";
   version = "0.1.0";
   src = lib.fileset.toSource {
-    root = ./.;
+    root = ./..;
     fileset = lib.fileset.unions [
       ./ci-trace.nu
       ./serve.nu
       ./trace.nu
       ./trace.css
+      ../watch-job/job-files.nu
     ];
   };
   dontBuild = true;
   installPhase = ''
     runHook preInstall
-    mkdir -p $out/share/ci-trace $out/bin
-    cp serve.nu trace.nu trace.css $out/share/ci-trace/
-    substitute ci-trace.nu $out/bin/ci-trace \
+    mkdir -p $out/share/ci-trace $out/share/watch-job $out/bin
+    cp ci-trace/serve.nu ci-trace/trace.nu ci-trace/trace.css $out/share/ci-trace/
+    cp watch-job/job-files.nu $out/share/watch-job/
+    substitute ci-trace/ci-trace.nu $out/bin/ci-trace \
       --subst-var-by nu ${lib.getExe nushell} \
       --subst-var-by httpNu ${lib.getExe http-nu} \
       --subst-var-by share $out/share/ci-trace

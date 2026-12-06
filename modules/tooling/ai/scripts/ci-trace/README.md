@@ -45,7 +45,10 @@ An [http-nu](https://github.com/cablehead/http-nu) app in the Datastar way:
 the backend owns the state and the page holds only interaction signals.
 
 - `trace.nu` discovers jobs, reads their records, folds a job's reports into
-  phases, and renders HTML with http-nu's HTML DSL.
+  phases, and renders HTML with http-nu's HTML DSL. It reads a `job-log`
+  job's record, owner, and outcome with `../watch-job/job-files.nu`, the
+  module `watch-job` uses, so the timeline and the Monitor agree on whether a
+  job runs, finished, or was lost (asking Rex about a job in a Rex terminal).
 - `serve.nu` routes. Each job is a page, `/?job=STATUS-FILE`; `/` redirects
   to the running job or the newest. One long-lived `@get('/stream')` per page
   resends the whole view each second it changes, and Datastar morphs it in.

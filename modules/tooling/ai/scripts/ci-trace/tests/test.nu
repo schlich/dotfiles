@@ -43,6 +43,18 @@ let str = (trace-of $sjob)
 assert equal $str.order [prek gate deliver nixbot nixbot/nix-eval nixbot/nix-build]
 assert equal ($str.rows | get nixbot | get synthetic) true
 
+# A job that names its owner is judged as watch-job judges it (job-files.nu):
+# lost once its owner is gone without a result, running while it lives.
+let report = '{"time":"2026-12-05T12:00:00-06:00","state":"working","id":"build","msg":"building"}'
+# PID 1 always runs, even in the build sandbox; http-nu has no $nu.pid.
+for job in [[name pid]; [lost 999999999] [live 1]] {
+  $"($report)\n" | save ($root | path join $"($job.name).log.status.jsonl")
+  { pid: $job.pid, task: $job.name } | to nuon | save ($root | path join $"($job.name).log.job.nuon")
+}
+assert equal (job-info ($root | path join lost.log.status.jsonl)).state lost
+assert equal (job-info ($root | path join live.log.status.jsonl)).state running
+assert equal (job-info ($root | path join live.log.status.jsonl)).task live
+
 assert equal (fmt-dur 3500) '3.5s'
 assert equal (fmt-dur 62_000) '1m02s'
 assert equal (fmt-dur 3_720_000) '1h02m'

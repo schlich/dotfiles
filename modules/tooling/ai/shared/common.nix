@@ -40,6 +40,12 @@ let
   sudoplz = pkgs.callPackage ./sudoplz.nix { };
   # The live trace timeline of job status reports (../scripts/ci-trace/README.md).
   ciTrace = pkgs.callPackage ../scripts/ci-trace/package.nix { };
+  # Monitor command for a Nushell job's log and done marker. watch-job.nu
+  # uses job-files.nu beside it, which ci-trace shares, so the command runs
+  # the script from its directory.
+  watchJob = pkgs.writeShellScriptBin "watch-job" ''
+    exec ${lib.getExe pkgs.nushell} ${../scripts/watch-job}/watch-job.nu "$@"
+  '';
   # Hides the 2026-07-28 MCP handshake from servers that claim it but
   # answer tools/list without its required fields (atuin 18.21 and 18.23).
   mcpLegacyHandshake = pkgs.writers.writePython3Bin "mcp-legacy-handshake" { } (
@@ -67,7 +73,7 @@ in
     pkgs.uv
     # Monitor command for a Nushell job's log and done marker, so the
     # Monitor card shows one titled line instead of an inline poll loop.
-    (pkgs.writeNuScriptBin "watch-job" (builtins.readFile ../scripts/watch-job.nu))
+    watchJob
     # The same jobs' reports as a live trace timeline in the browser.
     ciTrace
     sudoplz
@@ -189,7 +195,7 @@ in
       ''
         export HOME="$TMPDIR/home"
         mkdir -p "$HOME"
-        nu --config ${nuMcpConfig}/nu-mcp-config.nu ${../tests/watch-job.nu} ${../scripts/watch-job.nu}
+        nu --config ${nuMcpConfig}/nu-mcp-config.nu ${../tests/watch-job.nu} ${../scripts/watch-job}/watch-job.nu
         touch "$out"
       '';
 
@@ -206,9 +212,12 @@ in
       ''
         export HOME="$TMPDIR/home"
         mkdir -p "$HOME"
-        cp -r ${../scripts/ci-trace} src
-        chmod -R u+w src
-        http-nu eval src/tests/test.nu
+        # trace.nu uses ../watch-job/job-files.nu, so keep the two together.
+        mkdir scripts
+        cp -r ${../scripts/ci-trace} scripts/ci-trace
+        cp -r ${../scripts/watch-job} scripts/watch-job
+        chmod -R u+w scripts
+        http-nu eval scripts/ci-trace/tests/test.nu
         test -x ${lib.getExe ciTrace}
         touch "$out"
       '';
@@ -226,7 +235,7 @@ in
       ''
         export HOME="$TMPDIR/home" SHELL=${pkgs.runtimeShell}
         mkdir -p "$HOME"
-        nu --config ${nuMcpConfig}/nu-mcp-config.nu ${../tests/job-log-rex.nu} ${../scripts/watch-job.nu}
+        nu --config ${nuMcpConfig}/nu-mcp-config.nu ${../tests/job-log-rex.nu} ${../scripts/watch-job}/watch-job.nu
         touch "$out"
       '';
 
