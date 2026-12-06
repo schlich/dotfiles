@@ -127,6 +127,8 @@ in
     # its saved Google session, which the CLI's `agy` server does not expose.
     antigravity-ide
     eilmeldung
+    # Desktop feed reader with a local RSS backend: no account or server.
+    newsflash
     acreomApp
     super-productivity
     pubs
