@@ -1081,14 +1081,17 @@
       // denConfigTestChecks;
 
       # What the luvus gate and the spindle's gate workflow build
-      # (.tangled/workflows/gate.yml): the checks, plus the system and home
-      # asus switches to right after each delivery. Building them before a
-      # landing turns a closure that fails to build into a failed gate
-      # instead of a failed switch, and leaves them in homelab's cache and
-      # asus's store, so the switch only activates.
+      # (.tangled/workflows/gate.yml): the checks, plus the closures a
+      # delivery switches to: asus's system and home, which asus switches to
+      # right after each delivery, and homelab's system, which the canary
+      # timer stages once main moves. Building them before a landing turns a
+      # closure that fails to build, such as a homelab-only package, into a
+      # failed gate instead of a failed switch or canary revert, and leaves
+      # them in homelab's cache and store, so each switch only activates.
       gateChecks.${system} = inputs.self.checks.${system} // {
         desktop-system = denAsus.config.system.build.toplevel;
         desktop-home = denAsusHome.activationPackage;
+        homelab-system = denFlake.nixosConfigurations.homelab.config.system.build.toplevel;
       };
 
       # Checks that report without gating a landing: the spindle's

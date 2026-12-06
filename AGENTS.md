@@ -311,7 +311,8 @@ quality gate and the spindle's `gate` workflow build.
 ### Delivery
 
 - A task's quality gate is the repository's `gateChecks`: the flake checks
-  plus the system and home asus switches to after a delivery. Create tasks
+  plus the system and home asus switches to after a delivery and the
+  homelab system its canary timer stages. Create tasks
   with `--gate "luvus-jj sync && nix-fast-build --skip-cached --no-nom --eval-workers 3 --eval-max-memory-size 3072 --flake path:.#gateChecks.x86_64-linux"`,
   or `--gate "luvus-jj sync && prek run --all-files"` for documentation-only
   work. luvus runs the gate with `sh` in the task's worktree, so a task
@@ -422,10 +423,11 @@ quality gate and the spindle's `gate` workflow build.
   homelab's cache serves to asus. `checkmate.yml` checks formatting beside
   it, and `remote-checks.yml` builds `remoteChecks` (the headless system,
   the desktop system, the desktop's primary home, disposable hosts) nightly;
-  both report and gate nothing. asus's system and full home gate delivery
-  through `gateChecks`: a closure that fails to build stops at the gate
-  rather than at the switch, and the switch after a delivery finds it
-  already built. Add a check by adding a flake check. Follow runs on the
+  both report and gate nothing. asus's system and full home and homelab's
+  system gate delivery through `gateChecks`: a closure that fails to build,
+  homelab-only packages included, stops at the gate rather than at the
+  switch or the canary, and the switch after a delivery finds it already
+  built. Add a check by adding a flake check. Follow runs on the
   repository's Pipelines page on tangled.org.
 - Dagger (`docs/delivery/dagger.md`) runs the same `checks.x86_64-linux` in
   containers with a cache keyed by content, with `dagger check`, locally or
