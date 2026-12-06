@@ -57,10 +57,10 @@ What changed:
   the knot holds.
 - **The gate runs only for trains.** `gate.yml` matches `gate/*`, which only
   `luvus-deliver land` pushes; `gate-guarantees` and the `tangled-gate` check
-  hold it to that. `push-*` stays in its trigger until every host's
-  `luvus-deliver` pushes `gate/*`, because the one delivering this change still
-  waited on `push-*`. `remote-checks` and `checkmate` run only by hand
-  (`checkmate` also on pull requests).
+  hold it to that. `push-*` stayed in its trigger for one more delivery, because
+  the `luvus-deliver` that delivered this still waited on `push-*`.
+  `remote-checks` and `checkmate` run only by hand (`checkmate` also on pull
+  requests).
 - **One evaluator that keeps its work.** The gate's `--eval-max-memory-size`
   rose from 6144 to 8192 MiB in a 10 GiB guest, so it never restarts.
 

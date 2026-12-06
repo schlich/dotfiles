@@ -416,8 +416,7 @@ spindle's `gate` workflow builds.
   requests, one run at a time, in a microVM that reads homelab's cache and
   imports what it builds into homelab's store, which homelab's cache serves
   to asus. A push for review, or a change waiting to be delivered, runs no
-  gate. (It still runs on `push-*` until every host's `luvus-deliver`
-  pushes `gate/*`.) `checkmate.yml` checks formatting on pull requests, and
+  gate. `checkmate.yml` checks formatting on pull requests, and
   `remote-checks.yml` builds `remoteChecks` (the headless system, the
   desktop system, the desktop's primary home, disposable hosts); both run
   only when started by hand on the Pipelines page, so nothing report-only

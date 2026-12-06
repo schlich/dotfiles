@@ -4,14 +4,13 @@
 # about to deliver, and build gateChecks: the flake checks plus asus's system
 # and home and homelab's system. Nothing else pushes gate/*, so a review
 # push, an abandoned bookmark, or a change waiting in the queue costs the
-# spindle's one slot nothing. push-* stays until every host runs the
-# luvus-deliver that pushes gate/* (it waited on push-* before). The flake
-# check `tangled-gate` and luvus-deliver's gate-guarantees mitigation hold it
-# to that. main itself only ever receives a commit this already passed, so a
-# push of main does not run it again.
+# spindle's one slot nothing. The flake check `tangled-gate` and
+# luvus-deliver's gate-guarantees mitigation hold it to that. main itself
+# only ever receives a commit this already passed, so a push of main does
+# not run it again.
 when:
   - event: [push, manual]
-    branch: ["gate/*", "push-*"]
+    branch: ["gate/*"]
   - event: [pull_request]
     branch: ["main"]
 engine: microvm
