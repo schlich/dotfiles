@@ -6,6 +6,9 @@ to the current day's group.
 
 ## 2026-12-05
 
+- **Desktop**: Replaced JabRef with the command-line reference manager `pubs`
+  (t139), dropping t138's Chrome native-messaging host and force-installed
+  JabRef extension.
 - **Desktop**: JabRef takes references from Google Chrome in one click, as
   Zotero Connector does (t138): Chrome policy force-installs the JabRef browser
   extension and `/etc/opt/chrome` registers the `jabrefHost.py` native-messaging
