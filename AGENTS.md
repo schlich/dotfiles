@@ -346,6 +346,12 @@ quality gate and the spindle's `gate` workflow build.
   the result's `mode` is `rex`). When
   `luvus/integration` no longer contains `origin/main`, merge `origin/main`
   into it first.
+- `luvus-deliver --repo WORKSPACE --rev REV` delivers a jj change and the
+  stack beneath it without a luvus branch: it rebases the stack onto
+  `trunk()` when needed, pushes it as the change's `push-*` bookmark for the
+  gate, and deletes that bookmark once `main` holds it. It refuses a stack
+  with commits another branch holds, undescribed changes, or conflicts; the
+  risk verdict, mitigations, gate wait, and mirror are the same.
 - Gating, merging, and delivering run themselves; the user has authorized
   this standing path, so a finished task needs no request to deliver it.
   From a finished worktree, run `luvus-ship --task ID` as a `job-log` job,

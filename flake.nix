@@ -744,6 +744,7 @@
             {
               nativeBuildInputs = [
                 pkgs.git
+                pkgs.jujutsu
                 pkgs.nix
                 pkgs.nushell
               ];
