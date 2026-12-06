@@ -23,7 +23,11 @@ the knot's and spindle's hostnames, the clone URLs, and the gate's name.
 
 1. A task's branch, then `luvus/integration`, is pushed to the knot
    (`origin`). The knot tells the spindle, which runs every workflow whose
-   `when` matches.
+   `when` matches. `luvus-deliver --rev REV` delivers a jj change instead:
+   it rebases the change's stack onto `trunk()` when it does not contain
+   it yet (refusing commits another branch holds, undescribed changes, and
+   conflicts) and pushes it as the change's `push-*` bookmark, which it
+   deletes once `main` holds the change.
 1. `gate.yml` builds `gateChecks.x86_64-linux` (the flake checks, asus's
    system and home, and homelab's system) in a microVM. `checkmate.yml` checks formatting and
    Checkmate's nix-unit tests beside it and gates nothing.
@@ -50,7 +54,8 @@ What guards `main` instead:
 - The gate itself is guarded twice: the `tangled-gate` flake check, and
   luvus-deliver's `gate-guarantees` mitigation for any delivery that changes
   `.tangled/workflows/`, both fail unless `gate` still runs on every push of
-  `luvus/integration` and builds `gateChecks`.
+  `luvus/integration` and of jj's `push-*` bookmarks, and builds
+  `gateChecks`.
 
 So agents never push `main` by hand, never pass `--force` to the knot, and
 never use Tangled's **Merge** button on a pull request: each would put a

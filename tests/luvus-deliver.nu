@@ -93,7 +93,7 @@ def main [script: path] {
       steps: [{ name: gateChecks, command: "nix-fast-build --flake .#gateChecks.x86_64-linux" }]
     } | to yaml
   }
-  do $write ".tangled/workflows/gate.yml" (do $gate_yml ["luvus/*"])
+  do $write ".tangled/workflows/gate.yml" (do $gate_yml ["luvus/*" "push-*"])
   # What the spindle reports for a delivered commit: the gate failed, or
   # passed. Until a case says otherwise it failed, so a delivery that gets
   # past its mitigations pushes the branch and stops there.
@@ -221,8 +221,10 @@ def main [script: path] {
 
   let ungated = (do $deliver ungated { ".tangled/workflows/gate.yml": (do $gate_yml ["main"]) })
   $failures = ($failures | append (expect "a gate that no longer runs on luvus/integration stops before pushing" [($ungated.result.stdout | str contains "no longer runs on every push of luvus/integration") $ungated.pushed] [true ""]))
-  let regated = (do $deliver regated { ".tangled/workflows/gate.yml": (do $gate_yml ["luvus/**" "main"]) })
-  $failures = ($failures | append (expect "a gate that still runs on luvus/integration is pushed without approval" [($regated.result.stdout | str contains "✓ gate-guarantees") $regated.pushed] [true $regated.head]))
+  let unjj = (do $deliver unjj { ".tangled/workflows/gate.yml": (do $gate_yml ["luvus/*"]) })
+  $failures = ($failures | append (expect "a gate that skips jj's push-* bookmarks stops before pushing" [($unjj.result.stdout | str contains "no longer runs on every push of push-") $unjj.pushed] [true ""]))
+  let regated = (do $deliver regated { ".tangled/workflows/gate.yml": (do $gate_yml ["luvus/**" "push-*" "main"]) })
+  $failures = ($failures | append (expect "a gate that still runs on luvus/integration and push-* is pushed without approval" [($regated.result.stdout | str contains "✓ gate-guarantees") $regated.pushed] [true $regated.head]))
 
   do $set_loaders 1
   let short_menu = (do $deliver short-menu { "hosts/asus/hardware-configuration.nix": "{ fileSystems.\"/\".device = \"/dev/sdb\"; }\n" })
@@ -456,6 +458,61 @@ def main [script: path] {
   ["#!/bin/sh" "[ \"$1\" = canary ] || exit 255"] | append (open --raw ($bin | path join ssh) | lines | skip 1) | str join "\n" | save --force ($bin | path join ssh)
   let local = (with-env { LUVUS_DELIVER_HOST: homelab } { do $canary canary-local "hosts/shared.nix" false })
   $failures = ($failures | append (expect "a delivery run on the canary asks it directly" [$local.result.exit_code ($local.result.stdout | str contains "✓ canary-first: homelab deployed")] [0 true]))
+
+  # A jj change delivered with --rev, from a colocated jj clone. On trunk()
+  # it is pushed as its push-* bookmark, gated, and becomes main, and the
+  # bookmark goes; behind trunk() its stack is rebased first. A stack another
+  # branch holds, or an undescribed change, is refused with main where it was.
+  let jj_config = ($tmp | path join jj.toml)
+  "[user]\nname = \"check\"\nemail = \"check@localhost\"\n" | save $jj_config
+  $env.JJ_CONFIG = $jj_config
+  let jjrepo = ($tmp | path join jj)
+  ^jj --quiet git clone --colocate $origin $jjrepo
+  let jj = {|args: list| ^jj -R $jjrepo ...$args | complete }
+  let jj_change = {|name: string, base: string, message: any|
+    do $jj ([new $base] ++ (if $message == null { [] } else { [-m $message] })) | ignore
+    $"# ($name)\n" | save --force ($jjrepo | path join docs $"jj-($name).md")
+    do $jj [log --no-graph -r @ -T change_id] | get stdout
+  }
+  let commit_of = {|change: string| do $jj [log --no-graph -r $change -T commit_id] | get stdout }
+  let origin_main = {|| ^git -C $origin rev-parse main | str trim }
+  let on_origin = {|ref: string| (^git -C $origin rev-parse --verify --quiet $"refs/heads/($ref)" | complete | get exit_code) == 0 }
+  let deliver_rev = {|change: string| with-env { PATH: $path } { do $run [--repo $jjrepo --rev $change] } }
+  # An error as one line, however the error renderer wrapped it.
+  let unwrapped = {|text: string| $text | str replace --all --regex '\s*\n\s*\|?\s*' ' ' }
+
+  let landed = (do $jj_change on-trunk 'trunk()' "jj on trunk")
+  let landed_bookmark = $"push-($landed | str substring 0..11)"
+  let landed_run = (do $deliver_rev $landed)
+  $failures = ($failures | append (expect "a jj change on trunk() becomes main, and its push bookmark goes" [
+    $landed_run.exit_code ($landed_run.stdout | str contains $"Pushing ($landed_bookmark)") (do $origin_main) (do $on_origin $landed_bookmark)
+  ] [0 true (do $commit_of $landed) false]))
+
+  let before = (do $origin_main)
+  let behind = (do $jj_change behind 'trunk()-' "jj behind trunk")
+  let behind_run = (do $deliver_rev $behind)
+  $failures = ($failures | append (expect "a jj change behind trunk() is rebased onto it, then delivered" [
+    $behind_run.exit_code (do $origin_main) (^git -C $origin rev-parse main~1 | str trim)
+  ] [0 (do $commit_of $behind) $before]))
+
+  let held = (do $jj_change held 'trunk()-' "a branch's own commit")
+  ^git -C $jjrepo push --quiet origin $"(do $commit_of $held):refs/heads/luvus/held"
+  let on_held = (do $jj_change on-held $held "jj on a held branch")
+  let before = (do $origin_main)
+  let held_run = (do $deliver_rev $on_held)
+  $failures = ($failures | append (expect "a jj change on another branch's commits off trunk() is refused" [
+    ($held_run.exit_code != 0) (do $unwrapped $held_run.stderr | str contains "other branches hold") (do $origin_main)
+  ] [true true $before]))
+
+  let undescribed = (do $jj_change undescribed 'trunk()' null)
+  let undescribed_run = (do $deliver_rev $undescribed)
+  $failures = ($failures | append (expect "an undescribed jj change is refused" [
+    ($undescribed_run.exit_code != 0) (do $unwrapped $undescribed_run.stderr | str contains "Describe these changes first") (do $origin_main)
+  ] [true true $before]))
+  hide-env JJ_CONFIG
+  # The git cases below start from the repository's local main, which only
+  # the jj clone's deliveries moved.
+  ^git -C $repo fetch --quiet origin main:main
 
   # Started in the worktree that has the delivered branch checked out, as a
   # hand-run delivery from luvus's integration worktree is, it still prunes:

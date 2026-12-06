@@ -657,8 +657,8 @@
         '';
         home-manager = homeCheck;
         # The spindle's gate workflow still does what luvus-deliver relies on
-        # when it admits a commit to main: it runs on every push of main and
-        # luvus/*, and builds gateChecks. luvus-deliver's gate-guarantees
+        # when it admits a commit to main: it runs on every push of luvus/*
+        # and of jj's push-* bookmarks, and builds gateChecks. luvus-deliver's gate-guarantees
         # mitigation checks the same before delivering a change to it.
         tangled-gate =
           pkgs.runCommand "tangled-gate-check"
@@ -744,6 +744,7 @@
             {
               nativeBuildInputs = [
                 pkgs.git
+                pkgs.jujutsu
                 pkgs.nix
                 pkgs.nushell
               ];

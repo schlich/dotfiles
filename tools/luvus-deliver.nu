@@ -1,4 +1,7 @@
-# Deliver luvus's integration branch to main. First it works out how risky
+# Deliver luvus's integration branch to main, or with --rev a jj change and
+# the stack beneath it: rebased onto trunk() when it does not contain it yet,
+# pushed as the change's push-* bookmark, and that bookmark deleted once main
+# holds it. First it works out how risky
 # the delivery is from which hosts each changed file reaches and which paths
 # it changes. A high-risk delivery never waits for a person: its verdict
 # names the mitigations that must pass instead, and a failed mitigation fails
@@ -35,6 +38,11 @@ def gate-name [] { $env.LUVUS_DELIVER_GATE? | default $gate_workflow }
 # vcs.nix replaces this with honeycomb's store path; unreplaced, as in the
 # tests, `honeycomb` comes from PATH.
 const default_honeycomb = "@honeycomb@"
+
+# vcs.nix replaces this with the wrapped jj, whose configuration carries
+# this repository's trunk() and push bookmark; unreplaced, `jj` from PATH.
+const default_jj = "@jj@"
+def jj-exe [] { if ($default_jj | str starts-with "@") { "jj" } else { $default_jj } }
 
 # Changed paths that carry a mitigation whatever hosts they reach: secrets
 # and the keys they are encrypted to, host-local hardware, storage, and boot
@@ -418,9 +426,14 @@ def check-secrets [root: string, head: string] {
   $problems
 }
 
-# The branch a delivery pushes for the gate to judge, which the gate must
-# run on.
-const gated_branch = "luvus/integration"
+# The branches a delivery pushes for the gate to judge, which the gate must
+# run on: luvus/integration, and a bookmark `jj git push --change` makes
+# (vcs.nix pins its `push-` prefix). Each is checked as `example`, a branch
+# name the gate must match, and named as `name`.
+const gated_branches = [
+  { name: "luvus/integration", example: "luvus/integration" }
+  { name: "push-*", example: "push-zzzzzzzzzzzz" }
+]
 
 # A spindle branch glob as a regex: `**` matches anything, `*` anything but
 # `/`.
@@ -451,7 +464,7 @@ def workflows-in [files: list] {
 }
 
 # What is wrong with the gate among `files`, for luvus-deliver to rely on it:
-# it exists, names an engine, runs on every push of luvus/integration (a
+# it exists, names an engine, runs on every push of each gated branch (a
 # `paths` filter could skip a push), and builds gateChecks.
 def gate-problems [files: list] {
   let found = (workflows-in $files | where name == (gate-name))
@@ -460,13 +473,16 @@ def gate-problems [files: list] {
   if $gate.error? != null { return [$"($gate.file) ($gate.error)"] }
   let spec = $gate.spec
   let when = (as-list $spec.when?)
-  let runs_on_push = ($when | is-empty) or ($when | any {|c|
-    ("push" in (as-list $c.event?)) and ($c.paths? == null) and ((as-list $c.branch?) | any {|glob| $gated_branch =~ (glob-regex $glob) })
-  })
+  let runs_on_push = {|branch: string|
+    ($when | is-empty) or ($when | any {|c|
+      ("push" in (as-list $c.event?)) and ($c.paths? == null) and ((as-list $c.branch?) | any {|glob| $branch =~ (glob-regex $glob) })
+    })
+  }
+  let skipped = ($gated_branches | where {|branch| not (do $runs_on_push $branch.example) } | get name)
   let builds = (as-list $spec.steps?) | any {|step| ($step.command? | default "") =~ 'gateChecks' }
   [
     (if ($spec.engine? | is-empty) { "it names no engine, so the spindle fails it" })
-    (if not $runs_on_push { $"it no longer runs on every push of ($gated_branch)" })
+    ...($skipped | each {|branch| $"it no longer runs on every push of ($branch)" })
     (if not $builds { "none of its steps builds gateChecks" })
   ] | compact | each {|problem| $"($gate.file): ($problem)" }
 }
@@ -980,6 +996,87 @@ def started-in [root: string] {
   if ($parts | get -o 1) != $common or ($parts | get -o 0) == $root { null } else { $parts | get 0 }
 }
 
+# jj in the workspace at `repo`; a failure stops with its stderr.
+def --wrapped jj-at [repo: path, ...args: string] {
+  let r = (^(jj-exe) -R $repo ...$args | complete)
+  if $r.exit_code != 0 {
+    error make --unspanned { msg: $"jj ($args | str join ' ') failed: ($r.stderr | str trim)" }
+  }
+  $r.stdout
+}
+
+# One line per revision in `revset`, rendered with `template`.
+def jj-lines [repo: path, revset: string, template: string] {
+  jj-at $repo log --no-graph -r $revset -T $"($template) ++ \"\\n\"" | lines
+}
+
+# Ready the jj change `rev` names for delivery and return its change ID, the
+# commit to deliver, and the bookmark `jj git push --change` gives it. A
+# change that already contains trunk() is delivered as it is. Otherwise its
+# stack, everything it holds that trunk() does not, is rebased onto trunk(),
+# unless another branch holds some of it: rewriting that would fork the
+# branch, so the owner moves only their own changes. An undescribed or
+# conflicted change stops it, as it would stop the push.
+def ready-change [repo: path, rev: string] {
+  jj-at $repo git fetch --remote origin | ignore
+  let ids = (jj-lines $repo $rev 'change_id')
+  if ($ids | length) != 1 {
+    error make --unspanned { msg: $"--rev ($rev) names ($ids | length) revisions; name one change." }
+  }
+  let change = ($ids | first)
+  let stack = $"trunk\(\)..($change)"
+  if (jj-lines $repo $stack 'change_id' | is-empty) {
+    error make --unspanned { msg: $"($rev) is already in trunk\(\); nothing to deliver." }
+  }
+  if (jj-lines $repo $"trunk\(\) & ::($change)" 'commit_id' | is-empty) {
+    let others = '(bookmarks() | remote_bookmarks(remote=exact:"origin")) ~ (bookmarks(glob:"push-*") | remote_bookmarks(glob:"push-*"))'
+    let held = (jj-lines $repo $"\(($stack)\) & ::\(($others)\)" 'change_id.short()')
+    if ($held | is-not-empty) {
+      error make --unspanned { msg: $"($rev) is not on trunk\(\), and other branches hold ($held | str join ', ') beneath it, so it cannot be rebased. Move only your own changes: jj rebase -s ROOT -d 'trunk\(\)'." }
+    }
+    jj-at $repo rebase --branch $change --destination 'trunk()' | ignore
+  }
+  let undescribed = (jj-lines $repo $"\(($stack)\) & description\(exact:\"\"\)" 'change_id.short()')
+  if ($undescribed | is-not-empty) {
+    error make --unspanned { msg: $"Describe these changes first \(`jj describe -r ID -m MESSAGE`\): ($undescribed | str join ', ')" }
+  }
+  let conflicted = (jj-lines $repo $"\(($stack)\) & conflicts\(\)" 'change_id.short()')
+  if ($conflicted | is-not-empty) {
+    error make --unspanned { msg: $"Resolve the conflicts in ($conflicted | str join ', ') first." }
+  }
+  let template = (jj-at $repo config get templates.git_push_bookmark | str trim)
+  {
+    change: $change
+    sha: (jj-lines $repo $change 'commit_id' | first)
+    bookmark: (jj-lines $repo $change $template | first)
+  }
+}
+
+# Push the change's bookmark for the gate to judge, and check that it names
+# the commit the mitigations judged: a working copy that moved since would
+# have the gate judge something else.
+def push-change [repo: path, ready: record] {
+  jj-at $repo git push --remote origin --change $ready.change | ignore
+  let pushed = (jj-lines $repo $"($ready.bookmark)@origin" 'commit_id' | get -o 0)
+  if $pushed != $ready.sha {
+    error make --unspanned { msg: $"($ready.bookmark) on the knot is ($pushed | default 'missing'), not the judged ($ready.sha | str substring 0..11); the change moved while delivering. Deliver it again." }
+  }
+}
+
+# Once main holds the change, drop its push bookmark here and on the knot, so
+# no branch outlives the delivery. A failure only says so.
+def drop-change-bookmark [repo: path, bookmark: string] {
+  let dropped = (try {
+    jj-at $repo git fetch --remote origin | ignore
+    jj-at $repo bookmark delete $bookmark | ignore
+    jj-at $repo git push --remote origin --bookmark $bookmark | ignore
+    null
+  } catch {|err| $err.msg })
+  if $dropped != null {
+    print $"Could not delete ($bookmark): ($dropped | lines | last 1 | get -o 0 | default '')"
+  }
+}
+
 # The integration branch's head and main's, with main fetched first.
 def endpoints [repo: path, branch: string] {
   let root = (main-checkout $repo)
@@ -1027,7 +1124,7 @@ def "main gate-guarantees" [
   if ($problems | is-not-empty) {
     error make --unspanned { msg: ($problems | str join "\n") }
   }
-  print $"The (gate-name) workflow runs on every push of ($gated_branch) and builds gateChecks."
+  print $"The (gate-name) workflow runs on every push of ($gated_branches | get name | str join ' and ') and builds gateChecks."
 }
 
 # --env, so the cd to the main checkout outlasts main: Nushell restores a
@@ -1036,11 +1133,16 @@ def "main gate-guarantees" [
 def --env main [
   --repo: path = "."                     # Any checkout of the repository
   --branch: string = "luvus/integration" # The branch luvus merges finished tasks into
+  --rev: string                          # A jj change to deliver instead, with its stack, from the jj workspace --repo names
   --timeout: duration = 3hr # The spindle's own workflow timeout, plus the canary
 
   --poll: duration = 30sec
 ] {
-  let at = (endpoints $repo $branch)
+  # A jj change is readied first: rebasing it onto trunk() gives the commit
+  # the rest judges, under its push bookmark.
+  let ready = if $rev == null { null } else { ready-change $repo $rev }
+  let branch = if $ready == null { $branch } else { $ready.bookmark }
+  let at = (endpoints $repo (if $ready == null { $branch } else { $ready.sha }))
   let root = $at.root
   let caller = (started-in $root)
   cd $root
@@ -1052,12 +1154,15 @@ def --env main [
     return
   }
   if (^git -C $root merge-base --is-ancestor $main $sha | complete).exit_code != 0 {
-    error make { msg: $"($branch) does not contain origin/main; merge main into it before delivering." }
+    let fix = if $ready == null { "merge main into it" } else { $"rebase it onto trunk\(\) \(`jj rebase -b ($ready.change | str substring 0..7) -d 'trunk\(\)'`\)" }
+    error make { msg: $"($branch) does not contain origin/main; ($fix) before delivering." }
   }
   let started = (date now | format date "%Y-%m-%dT%H:%M:%S%:z")
   let verdict = (classify $root $main $sha)
   print (summary $verdict)
-  let verdict = (mitigate-before $root $branch $verdict)
+  # The new classifier judges the exact commit; a jj change's bookmark does
+  # not exist until the push.
+  let verdict = (mitigate-before $root $sha $verdict)
   let failed = ($verdict.outcomes | where not ok)
   if ($failed | is-not-empty) {
     record-verdict $verdict mitigation-failed
@@ -1065,7 +1170,11 @@ def --env main [
   }
   record-verdict $verdict pushing
   print $"Pushing ($branch) at ($short)."
-  ^git -C $root push --quiet origin $"($sha):refs/heads/($branch)"
+  if $ready == null {
+    ^git -C $root push --quiet origin $"($sha):refs/heads/($branch)"
+  } else {
+    push-change $repo $ready
+  }
   let deadline = ((date now) + $timeout)
   let waiting_since = (date now)
   # Typed: a bare `null` would fix the type at `nothing`, and the first run
@@ -1099,6 +1208,7 @@ def --env main [
   advance-local-main $root $sha
   print $"Delivered: main is now ($short)."
   mirror-main $root $sha
+  if $ready != null { drop-change-bookmark $repo $ready.bookmark }
   if "canary-first" in ($verdict.mitigations | get -o id | default []) {
     let problems = (wait-canaries $verdict.canaries $sha $started $deadline $poll)
     let outcome = { id: canary-first, ok: ($problems | is-empty), problems: $problems }

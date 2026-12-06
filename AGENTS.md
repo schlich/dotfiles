@@ -346,6 +346,12 @@ quality gate and the spindle's `gate` workflow build.
   the result's `mode` is `rex`). When
   `luvus/integration` no longer contains `origin/main`, merge `origin/main`
   into it first.
+- `luvus-deliver --repo WORKSPACE --rev REV` delivers a jj change and the
+  stack beneath it without a luvus branch: it rebases the stack onto
+  `trunk()` when needed, pushes it as the change's `push-*` bookmark for the
+  gate, and deletes that bookmark once `main` holds it. It refuses a stack
+  with commits another branch holds, undescribed changes, or conflicts; the
+  risk verdict, mitigations, gate wait, and mirror are the same.
 - Gating, merging, and delivering run themselves; the user has authorized
   this standing path, so a finished task needs no request to deliver it.
   From a finished worktree, run `luvus-ship --task ID` as a `job-log` job,
@@ -385,7 +391,7 @@ quality gate and the spindle's `gate` workflow build.
   that run in its place. Before the push: `secret-recipients` (every age file
   is declared and encrypted to exactly its declared keys), `gate-guarantees`
   (the `gate` workflow still runs on every push of `luvus/integration` and
-  builds `gateChecks`), `boot-rollback` (a changed host's
+  of jj's `push-*` bookmarks, and builds `gateChecks`), `boot-rollback` (a changed host's
   boot menu keeps earlier generations), and `classifier-stricter` (the
   changed classifier judges the delivery too). After `main` moves:
   `canary-first`, which waits until homelab has staged the commit and made
@@ -418,7 +424,8 @@ quality gate and the spindle's `gate` workflow build.
   pushes; nothing builds, gates, or merges there.
 - The Tangled spindle on homelab is the gating CI. Its `gate` workflow
   (`.tangled/workflows/gate.yml`) builds `gateChecks.x86_64-linux` on every
-  push of a `luvus/*` branch and on pull requests, in a microVM that reads
+  push of a `luvus/*` branch or a `push-*` bookmark (what
+  `jj git push --change` makes) and on pull requests, in a microVM that reads
   homelab's cache and imports what it builds into homelab's store, which
   homelab's cache serves to asus. `checkmate.yml` checks formatting beside
   it, and `remote-checks.yml` builds `remoteChecks` (the headless system,
