@@ -220,7 +220,7 @@ def main [script: path] {
   $failures = ($failures | append (expect "a secret encrypted to its declared keys is pushed without approval" $rekey.pushed $rekey.head))
 
   let ungated = (do $deliver ungated { ".tangled/workflows/gate.yml": (do $gate_yml ["main"]) })
-  $failures = ($failures | append (expect "a gate that no longer runs on luvus/integration stops before pushing" [($ungated.result.stdout | str contains "no longer runs on every push of luvus/integration") $ungated.pushed] [true ""]))
+  $failures = ($failures | append (expect "a branch the gate does not run on is refused before pushing" [($ungated.result.stderr | str replace --all --regex '\s*\n\s*\|?\s*' ' ' | str contains "does not run on luvus/integration") $ungated.pushed] [true ""]))
   let unjj = (do $deliver unjj { ".tangled/workflows/gate.yml": (do $gate_yml ["luvus/*"]) })
   $failures = ($failures | append (expect "a gate that skips jj's push-* bookmarks stops before pushing" [($unjj.result.stdout | str contains "no longer runs on every push of push-") $unjj.pushed] [true ""]))
   let regated = (do $deliver regated { ".tangled/workflows/gate.yml": (do $gate_yml ["luvus/**" "push-*" "main"]) })

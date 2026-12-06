@@ -427,11 +427,10 @@ def check-secrets [root: string, head: string] {
 }
 
 # The branches a delivery pushes for the gate to judge, which the gate must
-# run on: luvus/integration, and a bookmark `jj git push --change` makes
-# (vcs.nix pins its `push-` prefix). Each is checked as `example`, a branch
-# name the gate must match, and named as `name`.
+# run on: the bookmark `jj git push --change` makes (vcs.nix pins its
+# `push-` prefix). Each is checked as `example`, a branch name the gate must
+# match, and named as `name`.
 const gated_branches = [
-  { name: "luvus/integration", example: "luvus/integration" }
   { name: "push-*", example: "push-zzzzzzzzzzzz" }
 ]
 
@@ -463,6 +462,22 @@ def workflows-in [files: list] {
   } | flatten | uniq-by name
 }
 
+# Whether a workflow `spec` runs on every push of `branch` (a `paths` filter
+# could skip a push).
+def runs-on-push [spec: record, branch: string] {
+  let when = (as-list $spec.when?)
+  ($when | is-empty) or ($when | any {|c|
+    ("push" in (as-list $c.event?)) and ($c.paths? == null) and ((as-list $c.branch?) | any {|glob| $branch =~ (glob-regex $glob) })
+  })
+}
+
+# Whether the gate among the workflows at `head` runs on pushes of `branch`.
+def gate-runs-on [root: string, head: string, branch: string] {
+  let names = (^git -C $root ls-tree --name-only $head .tangled/workflows/ | lines | where {|f| $f =~ '\.ya?ml$' })
+  let gate = (workflows-in ($names | each {|path| { name: ($path | path basename), text: (^git -C $root show $"($head):($path)") } }) | where name == (gate-name) | get -o 0)
+  $gate != null and $gate.error? == null and (runs-on-push $gate.spec $branch)
+}
+
 # What is wrong with the gate among `files`, for luvus-deliver to rely on it:
 # it exists, names an engine, runs on every push of each gated branch (a
 # `paths` filter could skip a push), and builds gateChecks.
@@ -472,13 +487,7 @@ def gate-problems [files: list] {
   let gate = ($found | first)
   if $gate.error? != null { return [$"($gate.file) ($gate.error)"] }
   let spec = $gate.spec
-  let when = (as-list $spec.when?)
-  let runs_on_push = {|branch: string|
-    ($when | is-empty) or ($when | any {|c|
-      ("push" in (as-list $c.event?)) and ($c.paths? == null) and ((as-list $c.branch?) | any {|glob| $branch =~ (glob-regex $glob) })
-    })
-  }
-  let skipped = ($gated_branches | where {|branch| not (do $runs_on_push $branch.example) } | get name)
+  let skipped = ($gated_branches | where {|branch| not (runs-on-push $spec $branch.example) } | get name)
   let builds = (as-list $spec.steps?) | any {|step| ($step.command? | default "") =~ 'gateChecks' }
   [
     (if ($spec.engine? | is-empty) { "it names no engine, so the spindle fails it" })
@@ -1156,6 +1165,11 @@ def --env main [
   if (^git -C $root merge-base --is-ancestor $main $sha | complete).exit_code != 0 {
     let fix = if $ready == null { "merge main into it" } else { $"rebase it onto trunk\(\) \(`jj rebase -b ($ready.change | str substring 0..7) -d 'trunk\(\)'`\)" }
     error make { msg: $"($branch) does not contain origin/main; ($fix) before delivering." }
+  }
+  # A branch the gate does not run on would be pushed and then waited on
+  # until the timeout: the gate runs on jj's push-* bookmarks only.
+  if $ready == null and not (gate-runs-on $root $sha $branch) {
+    error make { msg: $"The spindle's (gate-name) workflow does not run on ($branch); deliver a jj change with --rev instead." }
   }
   let started = (date now | format date "%Y-%m-%dT%H:%M:%S%:z")
   let verdict = (classify $root $main $sha)

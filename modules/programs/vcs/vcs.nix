@@ -108,9 +108,8 @@ let
   # Plans, checks, and normalizes change graphs, from the jj-graph input
   # (crates/jj-shape/README.md there).
   jjShape = inputs.jj-graph.packages.${pkgs.stdenv.hostPlatform.system}.jj-shape;
-  # dotfiles' delivery: luvus/integration, or a jj change with --rev, to main
-  # once its risk verdict allows it and the spindle's gate workflow passes on
-  # it. It runs the wrapped jj, so this repository's jj scope applies.
+  # dotfiles' delivery: a jj change (--rev) to main once its risk verdict
+  # allows it and the spindle's gate workflow passes on it. It runs the wrapped jj, so this repository's jj scope applies.
   # It ends with `honeycomb prune --yes`, so nothing it delivered stays behind.
   tangled = import ../../../hosts/homelab/tangled.nix;
   luvusDeliver = pkgs.writeNuScriptBin "luvus-deliver" (
@@ -252,7 +251,7 @@ in
         # rather than let a jj release move it out from under the gate.
         templates.git_push_bookmark = ''"push-" ++ change_id.short()'';
         # What jj-graph's verify_stack runs in each revision: the formatting
-        # and lint hooks. luvus-ship still runs the full gate.
+        # and lint hooks. The spindle's gate runs the full gateChecks.
         jjr.verify-command = "prek run --all-files";
       }
     ];

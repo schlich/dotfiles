@@ -12,7 +12,7 @@
   "dir:modules/tooling/ai/scripts" = 13;
   "dir:modules/tooling/ai/tests" = 10;
   "dir:tests" = 13;
-  "dir:tools" = 11;
+  "dir:tools" = 10;
   "dir:tools/discord-digest/src/discord_digest" = 7;
   "dir:workbench" = 7;
   "dir:xr-workbench/web" = 16;
