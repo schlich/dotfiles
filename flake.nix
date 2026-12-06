@@ -537,28 +537,6 @@
       # CI runs every attribute here as its own job, so a new check needs no
       # workflow change. Run the same set locally with `nix-fast-build`.
       checks.${system} = {
-        # No collection may newly pass six members (github:schlich/honeycomb).
-        # The ones that already do (lib/census/baseline.nix) warn when they
-        # grow, until regrouped.
-        honeycomb-census =
-          let
-            honeycomb = inputs.honeycomb.lib;
-            comb = import ./lib/census {
-              inherit lib honeycomb;
-              root = ./.;
-            };
-            result = honeycomb.audit {
-              inherit comb;
-              baseline = import ./lib/census/baseline.nix;
-            };
-          in
-          pkgs.writeText "honeycomb-census" (
-            assert lib.assertMsg (honeycomb.clean result)
-              "honeycomb-census failed:\n${honeycomb.report result}";
-            lib.warnIf (
-              result.grown != { }
-            ) "honeycomb: collections already over six grew: ${honeycomb.growth result}" (builtins.toJSON comb)
-          );
         quota-advisor = pkgs.runCommand "quota-advisor-check" { nativeBuildInputs = [ pkgs.python3 ]; } ''
           cd ${./tools/quota-advisor}
           PYTHONPATH=src python3 -m unittest discover -s tests -v

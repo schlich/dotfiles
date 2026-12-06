@@ -32,7 +32,7 @@ modules/           NixOS and Home Manager modules that aspects import
   home/              shared home state: packages, files, nix, session
   programs/          shell, vcs, desktop, multiplexers, ssh
   tooling/           terminal, editor, and AI client integrations
-lib/               wrap-with-config, closure-diff, census, input groups
+lib/               wrap-with-config, closure-diff, input groups
 deploy/            staged switch, revert log, generation tracking, TLA+ model
 tools/             luvus-deliver, nixpkgs-watch, den-reach, luvus-issue, ...
 .tangled/          the spindle's workflows: the gate, formatting, remote checks
