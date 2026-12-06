@@ -78,12 +78,20 @@ directly and keep the same order of work; the `jj` skill covers the commands.
 
 ## Recovery
 
-`apply_plan` returns an operation; `restore_operation` with it undoes the whole
-apply. To put back one change's earlier version without touching its
-siblings, `evolog` lists its versions and `dry_run` of
-`restore --from <commit> --into <change>` previews it. Prefer that surgical
-restore over an operation restore whenever other changes hold work worth
-keeping.
+`apply_plan` returns the operations to undo it with: `undo_apply` with that
+`op` and `before` (or no arguments, for the last apply) takes the whole apply
+back out and keeps every other workspace's work since. `restore_operation`
+rewinds every workspace, and refuses with several unless `allWorkspaces` is
+set. To put back one change's earlier version, `evolog` lists its versions
+and `dry_run` of `restore --from <commit> --into <change>` previews it.
+
+## Normalizing
+
+To clean up a messy graph, normalize it one stage at a time:
+`normalize_start`, then per stage `normalize_preview`, ask the person each
+question and pass the answer to `normalize_decide`, then `normalize_apply`.
+`normalize_skip`, `normalize_back`, and `normalize_abort` defer a stage, take
+out the last one, or take out all of them.
 
 ## Guardrails
 
