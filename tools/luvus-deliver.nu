@@ -418,9 +418,14 @@ def check-secrets [root: string, head: string] {
   $problems
 }
 
-# The branch a delivery pushes for the gate to judge, which the gate must
-# run on.
-const gated_branch = "luvus/integration"
+# The branches a delivery pushes for the gate to judge, which the gate must
+# run on: luvus/integration, and a bookmark `jj git push --change` makes
+# (vcs.nix pins its `push-` prefix). Each is checked as `example`, a branch
+# name the gate must match, and named as `name`.
+const gated_branches = [
+  { name: "luvus/integration", example: "luvus/integration" }
+  { name: "push-*", example: "push-zzzzzzzzzzzz" }
+]
 
 # A spindle branch glob as a regex: `**` matches anything, `*` anything but
 # `/`.
@@ -451,7 +456,7 @@ def workflows-in [files: list] {
 }
 
 # What is wrong with the gate among `files`, for luvus-deliver to rely on it:
-# it exists, names an engine, runs on every push of luvus/integration (a
+# it exists, names an engine, runs on every push of each gated branch (a
 # `paths` filter could skip a push), and builds gateChecks.
 def gate-problems [files: list] {
   let found = (workflows-in $files | where name == (gate-name))
@@ -460,13 +465,16 @@ def gate-problems [files: list] {
   if $gate.error? != null { return [$"($gate.file) ($gate.error)"] }
   let spec = $gate.spec
   let when = (as-list $spec.when?)
-  let runs_on_push = ($when | is-empty) or ($when | any {|c|
-    ("push" in (as-list $c.event?)) and ($c.paths? == null) and ((as-list $c.branch?) | any {|glob| $gated_branch =~ (glob-regex $glob) })
-  })
+  let runs_on_push = {|branch: string|
+    ($when | is-empty) or ($when | any {|c|
+      ("push" in (as-list $c.event?)) and ($c.paths? == null) and ((as-list $c.branch?) | any {|glob| $branch =~ (glob-regex $glob) })
+    })
+  }
+  let skipped = ($gated_branches | where {|branch| not (do $runs_on_push $branch.example) } | get name)
   let builds = (as-list $spec.steps?) | any {|step| ($step.command? | default "") =~ 'gateChecks' }
   [
     (if ($spec.engine? | is-empty) { "it names no engine, so the spindle fails it" })
-    (if not $runs_on_push { $"it no longer runs on every push of ($gated_branch)" })
+    ...($skipped | each {|branch| $"it no longer runs on every push of ($branch)" })
     (if not $builds { "none of its steps builds gateChecks" })
   ] | compact | each {|problem| $"($gate.file): ($problem)" }
 }
@@ -1027,7 +1035,7 @@ def "main gate-guarantees" [
   if ($problems | is-not-empty) {
     error make --unspanned { msg: ($problems | str join "\n") }
   }
-  print $"The (gate-name) workflow runs on every push of ($gated_branch) and builds gateChecks."
+  print $"The (gate-name) workflow runs on every push of ($gated_branches | get name | str join ' and ') and builds gateChecks."
 }
 
 # --env, so the cd to the main checkout outlasts main: Nushell restores a

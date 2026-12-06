@@ -1,13 +1,14 @@
 # The gate. luvus-deliver moves main only to a commit on which this
 # workflow succeeded (docs/delivery/tangled.md), so it must run on every
-# push of luvus/* (luvus/integration and task branches) and build
+# push of luvus/* (luvus/integration and task branches) and of push-*, the
+# bookmarks `jj git push --change` makes for a jj change, and build
 # gateChecks: the flake checks plus asus's system and home. The flake check
 # `tangled-gate` and luvus-deliver's gate-guarantees mitigation hold it to
-# that. main itself only ever receives a commit this already passed on
-# luvus/integration, so a push of main does not run it again.
+# that. main itself only ever receives a commit this already passed, so a
+# push of main does not run it again.
 when:
   - event: [push, manual]
-    branch: ["luvus/*"]
+    branch: ["luvus/*", "push-*"]
   - event: [pull_request]
     branch: ["main"]
 engine: microvm

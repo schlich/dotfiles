@@ -241,6 +241,10 @@ in
         git.push = "origin";
         git.fetch = "origin";
         revset-aliases."trunk()" = "main@origin";
+        # The bookmark `jj git push --change` makes. The spindle's gate runs
+        # on push-* (.tangled/workflows/gate.yml), so pin jj's default here
+        # rather than let a jj release move it out from under the gate.
+        templates.git_push_bookmark = ''"push-" ++ change_id.short()'';
         # What jj-graph's verify_stack runs in each revision: the formatting
         # and lint hooks. luvus-ship still runs the full gate.
         jjr.verify-command = "prek run --all-files";

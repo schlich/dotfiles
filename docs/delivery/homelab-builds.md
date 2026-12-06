@@ -6,7 +6,7 @@ workstation; activation happens only through `system-switch`, after a
 delivery that changes a closure or when the user asks.
 The gating CI is the Tangled spindle on homelab ([tangled.md](tangled.md)),
 whose `gate` workflow builds `gateChecks.x86_64-linux` for every `luvus/*`
-branch in a microVM and imports what it builds into homelab's store: the
+branch and jj `push-*` bookmark in a microVM and imports what it builds into homelab's store: the
 flake checks plus asus's system and home, so homelab's cache holds both
 before asus switches. Its `remote-checks` workflow builds `remoteChecks`
 nightly and gates nothing. nixbot did this from 2026-10-20 until the move

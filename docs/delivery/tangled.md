@@ -50,7 +50,8 @@ What guards `main` instead:
 - The gate itself is guarded twice: the `tangled-gate` flake check, and
   luvus-deliver's `gate-guarantees` mitigation for any delivery that changes
   `.tangled/workflows/`, both fail unless `gate` still runs on every push of
-  `luvus/integration` and builds `gateChecks`.
+  `luvus/integration` and of jj's `push-*` bookmarks, and builds
+  `gateChecks`.
 
 So agents never push `main` by hand, never pass `--force` to the knot, and
 never use Tangled's **Merge** button on a pull request: each would put a

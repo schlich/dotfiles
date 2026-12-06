@@ -93,7 +93,7 @@ def main [script: path] {
       steps: [{ name: gateChecks, command: "nix-fast-build --flake .#gateChecks.x86_64-linux" }]
     } | to yaml
   }
-  do $write ".tangled/workflows/gate.yml" (do $gate_yml ["luvus/*"])
+  do $write ".tangled/workflows/gate.yml" (do $gate_yml ["luvus/*" "push-*"])
   # What the spindle reports for a delivered commit: the gate failed, or
   # passed. Until a case says otherwise it failed, so a delivery that gets
   # past its mitigations pushes the branch and stops there.
@@ -221,8 +221,10 @@ def main [script: path] {
 
   let ungated = (do $deliver ungated { ".tangled/workflows/gate.yml": (do $gate_yml ["main"]) })
   $failures = ($failures | append (expect "a gate that no longer runs on luvus/integration stops before pushing" [($ungated.result.stdout | str contains "no longer runs on every push of luvus/integration") $ungated.pushed] [true ""]))
-  let regated = (do $deliver regated { ".tangled/workflows/gate.yml": (do $gate_yml ["luvus/**" "main"]) })
-  $failures = ($failures | append (expect "a gate that still runs on luvus/integration is pushed without approval" [($regated.result.stdout | str contains "✓ gate-guarantees") $regated.pushed] [true $regated.head]))
+  let unjj = (do $deliver unjj { ".tangled/workflows/gate.yml": (do $gate_yml ["luvus/*"]) })
+  $failures = ($failures | append (expect "a gate that skips jj's push-* bookmarks stops before pushing" [($unjj.result.stdout | str contains "no longer runs on every push of push-") $unjj.pushed] [true ""]))
+  let regated = (do $deliver regated { ".tangled/workflows/gate.yml": (do $gate_yml ["luvus/**" "push-*" "main"]) })
+  $failures = ($failures | append (expect "a gate that still runs on luvus/integration and push-* is pushed without approval" [($regated.result.stdout | str contains "✓ gate-guarantees") $regated.pushed] [true $regated.head]))
 
   do $set_loaders 1
   let short_menu = (do $deliver short-menu { "hosts/asus/hardware-configuration.nix": "{ fileSystems.\"/\".device = \"/dev/sdb\"; }\n" })

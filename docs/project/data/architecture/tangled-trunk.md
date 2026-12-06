@@ -33,9 +33,9 @@ It supersedes [GitHub trunk](github-trunk.md).
   privately on the tailnet via Tailscale Serve (never Funnel); SHA-1
   repositories, which jj and the GitHub mirror need.
 - **CI**: a spindle on homelab replaces nixbot and GitHub Actions. `gate` builds
-  `gateChecks` on every push of `luvus/*`; `checkmate` and nightly
-  `remote-checks` report only. Its microVM substitutes from Harmonia and imports
-  what it builds into homelab's store.
+  `gateChecks` on every push of `luvus/*` and jj's `push-*`; `checkmate` and
+  nightly `remote-checks` report only. Its microVM substitutes from Harmonia and
+  imports what it builds into homelab's store.
 - **Guarding main**: Tangled has no branch protection, required checks, or
   server-side hooks, so nothing on the server can refuse a bad push to `main`.
   `luvus-deliver` is the guard: it pushes `main` only to the commit on which the
