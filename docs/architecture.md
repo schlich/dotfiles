@@ -132,8 +132,8 @@ activation graph, and runs the independent desktop configuration checks.
 Hosts whose `policy.criticality` is `disposable` evaluate in the flake's
 `remoteChecks` instead of `checks`, as do evaluations of homelab with modules
 it has not adopted yet: the spindle's nightly `remote-checks` workflow reports
-them without blocking, and neither the luvus gate nor the spindle's `gate`
-workflow builds them.
+them without blocking, and the spindle's `gate` workflow does not build
+them.
 
 No activation is implied by evaluation or builds. A system or home activation
 requires an explicit operator decision after the generated output has been

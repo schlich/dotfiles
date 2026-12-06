@@ -6,13 +6,13 @@ leader:
 ```text
 desktop     / Niri     · Super
 terminal    / Ghostty  · Alt
-multiplexer / Luvus    · Ctrl+Space (a prefix: one key follows)
 editor      / Helix    · Space (Helix's own modal namespace)
 ```
 
 A key reaches the outermost layer first. Niri consumes its window-management
-binds, Ghostty its split and tab binds, Luvus the key after its prefix, and
-everything else reaches the shell or Helix unchanged.
+binds, Ghostty its split and tab binds, and everything else reaches the shell
+or Helix unchanged. There is no multiplexer layer: Luvus, which held
+Ctrl+Space, was removed on 2026-12-06.
 `modules/programs/desktop/input-stack.nix` declares the stack and exports it as
 `$XDG_DATA_HOME/input-stack.json`, for hint bars and mode indicators to read.
 
@@ -24,11 +24,6 @@ everything else reaches the shell or Helix unchanged.
   Alt+U for the tab to the left and right, Alt+F to zoom. Ghostty has no
   status line, so it cannot show its keys or a mode; it has no modes, and
   its keys are the same eight as everywhere else.
-- Luvus owns agent panes, workspaces and its orchestration board behind
-  Ctrl+Space. Its status row names the mode (`NORMAL` at rest) and lists the
-  keys that follow the prefix; pressing the prefix twice sends it to the pane.
-  It binds no direct shortcuts, so Alt stays with Ghostty.
-  `modules/programs/multiplexers/luvus.nix` takes its prefix from this stack.
 - Helix owns editor actions. Space is its native command namespace, and
   Alt+N/I/O stay with it. Its statusline names the mode in full (`NORMAL`,
   `INSERT`, `SELECT`), and its own popup lists the keys after a prefix.
@@ -50,12 +45,12 @@ context's own leader. A context declares the chords it binds to them in
 ends on a key other than its seat's, so a direction never means a different
 key in a different tool. Niri's entry comes from `niri/binds.nix`.
 
-| Keys | Niri (Mod, Mod+Alt)  | Ghostty (Alt) | Luvus (prefix) | Helix (Space W) | Yazi          |
-| ---- | -------------------- | ------------- | -------------- | --------------- | ------------- |
-| H, L | Column; area         | Split         | Pane           | Split           | Parent, child |
-| J, K | Window in the column | Split         | Pane           | Split           | List          |
-| Y, U | Area                 | Tab           | Tab            | Buffer          |               |
-| N, M | Area                 |               | Workspace      |                 |               |
+| Keys | Niri (Mod, Mod+Alt)  | Ghostty (Alt) | Helix (Space W) | Yazi          |
+| ---- | -------------------- | ------------- | --------------- | ------------- |
+| H, L | Column; area         | Split         | Split           | Parent, child |
+| J, K | Window in the column | Split         | Split           | List          |
+| Y, U | Area                 | Tab           | Buffer          |               |
+| N, M | Area                 |               |                 |               |
 
 Y and U sit under whatever runs along the top: tabs, or the bufferline. A
 tool binds only the keys it has something for. Inside a buffer Helix keeps

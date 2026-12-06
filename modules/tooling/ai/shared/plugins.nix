@@ -44,28 +44,12 @@ let
     cp ${jobStreamSource}/index.ts ${jobStreamSource}/model.ts ${jobStreamSource}/rpc.ts ${jobStreamSource}/tui.tsx $out/
     cp ${jobStreamTools} $out/tools.ts
   '';
-
-  # Luvus's OpenCode integration: the TUI plugin that reports the pane's
-  # session to Luvus for exact resume, which `luvus integration install
-  # opencode` writes to ~/.config/opencode/luvus-v2 and adds to cli.json's
-  # plugins. Taken from the locked luvus input so it follows upgrades, and
-  # discovered from the plugin directory instead, so cli.json and its plugin
-  # list stay the TUI's own. Plain JavaScript, named tui.ts as OpenCode's
-  # discovery layout expects. Inert outside a Luvus pane.
-  luvusSession = pkgs.runCommandLocal "opencode-luvus-session" { } ''
-    mkdir $out
-    cp ${inputs.luvus}/src/agent/opencode/luvus-v2.js $out/tui.ts
-  '';
 in
 {
   dotfiles.tooling.opencodeConfig = {
     jj-shell-environment = {
       source = shellEnvironment;
       target = "jj-shell-environment.ts";
-    };
-    luvus-session = {
-      source = luvusSession;
-      target = "luvus-session";
     };
     # A session's job-log jobs, live above its composer, and a synthetic
     # message that wakes it when one ends, blocks, or raises an alarm.

@@ -16,8 +16,8 @@ back to Tangled.
 
 - Every other host builds on homelab and substitutes from its Harmonia
   cache over the tailnet (`homelab-builder-client.nix`,
-  `homelab-cache-client.nix`). The luvus gate's `nix-fast-build` on asus
-  offloads its builds the same way, and its `--skip-cached` skips any check
+  `homelab-cache-client.nix`). A local `nix-fast-build` on asus offloads
+  its builds the same way, and its `--skip-cached` skips any check
   whose output a substituter, Harmonia among them, already has.
 - Harmonia serves homelab's whole store and signs with a host-local key, so
   what the spindle and offloaded builds produce is the fleet's cache. It is

@@ -124,8 +124,8 @@ in
         default = [ ];
         example = [ "/home/me/project" ];
         description = ''
-          Repositories gated and delivered as Git branches through luvus
-          rather than through ci. Agent sessions started inside one, or
+          Repositories delivered by their own tooling (dotfiles'
+          luvus-deliver) rather than through ci. Agent sessions started inside one, or
           inside any of its linked worktrees, may run mutating git as well as
           jj, and get no ci workspace claims or context.
         '';

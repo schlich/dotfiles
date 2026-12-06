@@ -37,7 +37,7 @@ let
 
   # jj-graph's OpenCode plugin (github:schlich/jj-graph): its tools and the
   # jj graph, and the workflow views that were plugins/workflow-status —
-  # version control, CI, background jobs, luvus tasks, and the NixOS switch,
+  # version control, CI, background jobs, and the NixOS switch,
   # in the TUI's sidebar and workflow panel and in the desktop app's composer
   # pill and Workflow tab. The workflow views run these programs by store
   # path, so they read the same Git and JJ configuration as the shell
@@ -48,9 +48,6 @@ let
     jj = "${config.programs.jujutsu.package}/bin/jj";
     gh = "${pkgs.gh}/bin/gh";
     xs = "${inputs.xs.packages.${system}.default}/bin/xs";
-    luvus = "${
-      import ../../../programs/multiplexers/luvus-package.nix { inherit inputs lib pkgs; }
-    }/bin/luvus";
     xdgOpen = "${pkgs.xdg-utils}/bin/xdg-open";
     wlCopy = "${pkgs.wl-clipboard}/bin/wl-copy";
     # The repository nixos-switch-main applies (modules/nixos/fleet/system-switch.nix).

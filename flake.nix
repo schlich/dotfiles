@@ -25,7 +25,6 @@
     desktop.inputs.dicta.inputs.nixpkgs.follows = "system/nixpkgs";
     desktop.inputs.ai-usagebar.inputs.nixpkgs.follows = "system/nixpkgs";
     desktop.inputs.honeycomb.inputs.nixpkgs.follows = "system/nixpkgs";
-    terminal.inputs.luvus.inputs.nixpkgs.follows = "system/nixpkgs";
     terminal.inputs.multiplexer.inputs.rex.inputs.nixpkgs.follows = "system/nixpkgs";
     terminal.inputs.multiplexer.inputs.rex-attach.inputs.nixpkgs.follows = "system/nixpkgs";
     terminal.inputs.multiplexer.inputs.rex-hx.inputs.nixpkgs.follows = "system/nixpkgs";
@@ -57,8 +56,6 @@
     terminal.inputs.shell.inputs.xs.inputs.crane.follows = "builds/iets/crane";
     agents.inputs.clients.inputs.llm-agents.inputs.flake-parts.follows = "system/clan-core/flake-parts";
     terminal.inputs.shell.inputs.xs.inputs.flake-parts.follows = "system/clan-core/flake-parts";
-    terminal.inputs.luvus.inputs.flake-utils.inputs.systems.follows =
-      "agents/clients/llm-agents/systems";
     agents.inputs.clients.inputs.llm-agents.inputs.treefmt-nix.follows = "system/clan-core/treefmt-nix";
     builds.inputs.nix-grpc-store.inputs.niks3.inputs.treefmt-nix.follows =
       "system/clan-core/treefmt-nix";
@@ -239,8 +236,8 @@
       );
       # Hosts whose inventory policy marks them disposable still have to
       # evaluate, but the spindle's remote-checks workflow checks them after
-      # each push without blocking: the luvus gate and the spindle's gate
-      # workflow build only `gateChecks`.
+      # each push without blocking: the spindle's gate workflow builds only
+      # `gateChecks`.
       remoteCheckHosts = lib.filterAttrs (
         _: host: host.policy.criticality == "disposable"
       ) denEval.config.den.hosts.${system};
@@ -1059,7 +1056,7 @@
       // denHostEvaluationChecks
       // denConfigTestChecks;
 
-      # What the luvus gate and the spindle's gate workflow build
+      # What the spindle's gate workflow builds
       # (.tangled/workflows/gate.yml): the checks, plus the closures a
       # delivery switches to: asus's system and home, which asus switches to
       # right after each delivery, and homelab's system, which the canary
@@ -1075,7 +1072,7 @@
 
       # Checks that report without gating a landing: the spindle's
       # remote-checks workflow builds them after each push of main, and the
-      # luvus gate and the gate workflow leave them out.
+      # gate workflow leaves them out.
       # They cover disposable hosts, Clan's machines against the systems they
       # deploy, homelab with modules it has not adopted yet, the staged
       # switch's revert in a VM, and Bombadil's exploration of Fieldwork.

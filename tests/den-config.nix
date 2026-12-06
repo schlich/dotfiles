@@ -229,30 +229,6 @@ let
     };
   };
 
-  # Luvus Web's system half, as for the T3 Code server: the owner lingers on
-  # a stationary host and Serve publishes the bridge on the tailnet alone.
-  luvusWebTests = name: config: {
-    testLuvusWebIsPublishedToTheTailnetOnly = {
-      expr = {
-        owner = config.dotfiles.luvusWeb.user;
-        linger = config.users.users.${config.dotfiles.luvusWeb.user}.linger;
-        claim = config.dotfiles.tailscale.https.luvus-web;
-        serve =
-          config.systemd.services.luvus-web-tailscale-serve.serviceConfig.ExecStart
-          == "${config.dotfiles.tailscale.serve} serve --https=4174 http://127.0.0.1:4174";
-      };
-      expected = {
-        owner = lib.head (builtins.attrNames (homesOf name));
-        linger = if hosts.${name}.hardware.portable then null else true;
-        claim = {
-          port = 4174;
-          funnel = false;
-        };
-        serve = true;
-      };
-    };
-  };
-
   # Executor stays on loopback inside Podman and is published privately on the
   # tailnet over HTTPS, with its exact tailnet origin in BETTER_AUTH_URL.
   executorTests = name: config: {
@@ -404,33 +380,6 @@ let
           t3codeLoopback = true;
         };
       };
-      # The bridge runs where the inventory says, answers to the host's
-      # tailnet name, and keeps its pairing link out of the journal.
-      "testHome_${userName}_LuvusWebFollowsItsHost" = {
-        expr = {
-          web = config.dotfiles.luvus.web.enable;
-          unit = config.systemd.user.services ? luvus-web;
-        }
-        // lib.optionalAttrs config.dotfiles.luvus.web.enable (
-          let
-            unit = config.systemd.user.services.luvus-web;
-          in
-          {
-            publicUrl = config.dotfiles.luvus.web.publicUrl;
-            output = unit.Service.StandardOutput;
-            after = unit.Unit.After;
-          }
-        );
-        expected = {
-          web = host.services.luvusWeb;
-          unit = host.services.luvusWeb;
-        }
-        // lib.optionalAttrs host.services.luvusWeb {
-          publicUrl = "https://${host.name}.${host.network.tailnet}:4174";
-          output = "truncate:%t/luvus-web.pairing";
-          after = [ "luvus.service" ];
-        };
-      };
     }
     # The server unit keeps retrying while another server holds ~/.t3 and
     # announces the outage (homelab sat `failed` from 2026-11-21 on exit 78).
@@ -505,7 +454,6 @@ let
         lib.optionalAttrs host.deploy.enable (deployTests name config)
         // lib.optionalAttrs (host.profile.remote && name != "homelab") (remoteClientTests config)
         // lib.optionalAttrs host.services.t3code (t3codeTests name config)
-        // lib.optionalAttrs host.services.luvusWeb (luvusWebTests name config)
         // lib.optionalAttrs host.services.omniroute (omnirouteTests name config)
         // lib.optionalAttrs host.services.executor (executorTests name config)
         // lib.optionalAttrs config.services.tailscale.enable (tailscaleServeTests config)

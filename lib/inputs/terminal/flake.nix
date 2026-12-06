@@ -5,8 +5,6 @@
     shell.url = "path:./shell";
     vcs.url = "path:./vcs";
     multiplexer.url = "path:./multiplexer";
-    # Mission control TUI for AI coding agents; not in nixpkgs.
-    luvus.url = "github:RizRiyz/luvus";
     # Web terminal server with session dashboard; not in nixpkgs
     webterm = {
       url = "github:rcarmo/webterm/v1.4.0";

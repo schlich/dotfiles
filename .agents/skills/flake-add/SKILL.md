@@ -81,5 +81,5 @@ Remove that name if `outputs` takes `inputs@{ ..., ... }`.
 
 ## 5. Finish the task
 
-Run `nix fmt`, commit, and deliver through the repository's luvus workflow
-as its `AGENTS.md` describes.
+Run `nix fmt`, commit, and deliver as the repository's `AGENTS.md`
+describes.

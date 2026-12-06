@@ -9,7 +9,7 @@
 # Rex 1.0, the terminal multiplexer, from its prebuilt stable flake: the rex
 # command, its xterm-rex terminfo entry in ~/.terminfo, a personal server as
 # the `rex` systemd user service, `rex-attach` for interactive terminal attach
-# on Linux, and the Luvus `dotfiles.rex` module (./luvus). `loginctl
+# on Linux. `loginctl
 # enable-linger` keeps the server running while logged out. Agents get what
 # `rex skill setup` would install: the rex skill, and a SessionStart hook in
 # Claude Code and Codex.
@@ -113,8 +113,6 @@ in
     inputs.rex.homeManagerModules.default
     # `notebook`: marimo notebooks in Rex terminals, here or on a host.
     ../rex-notebooks
-    # Luvus sidebar dock, bar widget, and pane actions for Rex sessions.
-    ./luvus
     # Rex block exits on cross.stream, for OpenCode's job-stream plugin.
     ./xs
   ];
@@ -165,9 +163,9 @@ in
       plugins.rex-session = "${agentFiles}/claude-plugin";
     };
     home.file.".agents/skills/rex".source = "${agentFiles}/agents-skill";
-    # Luvus also sets programs.codex.hooks (modules/programs/multiplexers/
-    # luvus.nix), so Rex's generated hooks.json cannot be the whole file, and
-    # reading it here would be import-from-derivation. The entry is declared
+    # Other modules may set programs.codex.hooks too, so Rex's generated
+    # hooks.json cannot be the whole file, and reading it here would be
+    # import-from-derivation. The entry is declared
     # instead and runs the generated command; the build checks its fields.
     programs.codex = lib.mkIf config.programs.codex.enable {
       hooks.SessionStart = [
@@ -211,7 +209,7 @@ in
 
     dotfiles.nixpkgsWatch.rex-attach = {
       inherit (rexAttach) version;
-      reason = "replace the rex-attach input's package in modules/tooling/terminals/rex/default.nix and rex/luvus/default.nix with pkgs.rex-attach and drop the rex-attach input";
+      reason = "replace the rex-attach input's package in modules/tooling/terminals/rex/default.nix with pkgs.rex-attach and drop the rex-attach input";
     };
     dotfiles.nixpkgsWatchExempt.rex = "the vendor's prebuilt, closed-source release; nixpkgs' rex is an unrelated Perl tool";
   };

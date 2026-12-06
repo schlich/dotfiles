@@ -34,7 +34,7 @@ let
   userConfig = yamlFormat.generate "devenv-config.yaml" {
     version = 1;
     tui = {
-      # Follow Ghostty's palette, as Luvus does.
+      # Follow Ghostty's palette.
       theme.preset = "terminal";
       statusline = {
         enabled = true;

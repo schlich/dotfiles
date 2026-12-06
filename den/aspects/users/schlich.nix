@@ -45,7 +45,7 @@
         lib.optionalAttrs home.host.services.luvusDeliver {
           homeManager = {
             dotfiles.autodeliver.enable = true;
-            dotfiles.luvus.issues.sync.enable = true;
+            dotfiles.issues.sync.enable = true;
           };
         }
       )
@@ -55,13 +55,6 @@
         { home, ... }:
         lib.optionalAttrs home.host.services.t3code {
           includes = [ den.aspects.t3code-home ];
-        }
-      )
-      # Likewise Luvus Web (den/aspects/services/agent-servers/luvus-web.nix).
-      (
-        { home, ... }:
-        lib.optionalAttrs home.host.services.luvusWeb {
-          includes = [ den.aspects.luvus-web-home ];
         }
       )
     ];

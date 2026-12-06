@@ -2,7 +2,7 @@
 
 A Nix flake that builds a personal fleet of NixOS systems and standalone Home Manager
 homes. Hosts are composed from typed facts and reusable
-[Den](https://github.com/denful/den) aspects; changes are integrated with luvus,
+[Den](https://github.com/denful/den) aspects; changes are jj changes delivered by luvus-deliver,
 gated by a [Tangled](https://tangled.org/schlich.tngl.sh/dotfiles) spindle on
 homelab, and applied through staged switches that revert themselves when a
 host breaks. The repository lives on homelab's Tangled knot;
@@ -76,16 +76,18 @@ nix build path:.#nixosConfigurations.asus.config.system.build.toplevel
 Update inputs with `nix-suite update [INPUT...]` rather than
 `nix flake update`.
 
-Every change goes through a task branch in its own worktree:
+Every change is a jj change in its own workspace:
 
-1. `luvus task add` and `luvus task start ID --agent AGENT` (or
-   `luvus worktree create BRANCH`) create the worktree.
-1. `luvus task done ID` runs the quality gate, `gateChecks.x86_64-linux`.
-1. `luvus task merge ID` merges the branch into `luvus/integration`.
-1. `luvus-deliver` pushes it to the knot, waits for the spindle's `gate`
-   workflow on that commit, fast-forwards `main`, and mirrors it to GitHub.
-   High-risk changes (secrets, hosts, boot, storage, security, the gate)
-   must pass the mitigations their verdict names first.
+1. `jj workspace add --colocate --name NAME --revision 'trunk()' ~/Nix/.workspaces/dotfiles/NAME`
+   makes the workspace beside the checkout.
+1. `prek run --all-files` runs the formatting and lint hooks.
+1. `luvus-deliver --repo WORKSPACE --rev REV` rebases the stack onto
+   `trunk()`, pushes it to the knot, waits for the spindle's `gate` workflow
+   (`gateChecks.x86_64-linux`) on that commit, fast-forwards `main`, and
+   mirrors it to GitHub. High-risk changes (secrets, hosts, boot, storage,
+   security, the gate) must pass the mitigations their verdict names first.
+   A change pushed with the trailer `Deliver: auto` is delivered the same
+   way by homelab's autodeliver timer.
 
 Dagger also runs the flake checks but gates nothing.
 [docs/delivery/](docs/delivery/) covers the knot and spindle, Dagger, and

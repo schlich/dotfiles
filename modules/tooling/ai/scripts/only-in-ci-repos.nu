@@ -1,7 +1,7 @@
 # Run a ci hook command, such as context-status, only where the ci workflow
 # applies: the repository the hook acts on opted into ci, as `ci-enabled`
 # reports from the `ci.enable` key in its jj config, and the session did not
-# start inside a repository that takes writes through Git (luvus) instead, or
+# start inside a repository that takes writes through Git (gitWorkflowRepos) instead, or
 # one of its linked worktrees. An edit hook acts on the edited file's
 # repository, any other hook on the session's directory. Elsewhere the hook
 # stays silent: no ci context, no workspace claim, no refusal. Where it runs,

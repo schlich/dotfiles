@@ -247,7 +247,9 @@ spindle's `gate` workflow builds.
 - This repository's changes are made, gated, and delivered as jj changes:
   each is pushed to the Tangled knot as its `push-*` bookmark, the spindle
   gates that exact commit, and `luvus-deliver --rev` fast-forwards `main` to
-  it. No luvus task, branch, or `luvus/integration` merge is involved. `ci` is
+  it. Luvus itself is gone: no luvus task, branch, worktree, pane, or
+  `luvus/integration` merge is involved, and `luvus-deliver` and
+  `luvus-issue` keep the name only. `ci` is
   set aside here; it stays installed for other repositories, so its rules do
   not apply in this one. `dotfiles.tooling.gitWorkflowRepos` lists it, so the
   jj write guard also allows Git writes here, and ci's context-status hooks
@@ -335,9 +337,15 @@ spindle's `gate` workflow builds.
   it refuses unless the gate runs on that branch.
 - Gating and delivering run themselves; the user has authorized this
   standing path, so a finished change needs no request to deliver it.
-  Deliver it either way: from the workspace with `luvus-deliver --rev`, or
-  by giving its top change the trailer `Deliver: auto` and pushing it with
-  `jj git push --change REV`, for homelab's autodeliver (below). A failed
+  A session working with the user delivers from the workspace with
+  `luvus-deliver --rev`, then applies the result as "Applying
+  configuration" describes (`system-switch asus --with-home` on asus).
+  An agent nobody waits on, such as `luvus-issue`'s, or a change the user
+  asks to queue, instead gives its top change the trailer `Deliver: auto`
+  and pushes it with `jj git push --change REV`, for homelab's autodeliver
+  (below). Related changes go out as one stack: the spindle gates one
+  change at a time, and each delivery that moves `main` sends every other
+  waiting change back through the gate. A failed
   gate or mitigation stops the delivery and names what to fix; fix it in
   the change and deliver again. A gate that ends "step context canceled"
   was cut short (the spindle restarted), not failed: deliver again.
@@ -352,8 +360,10 @@ spindle's `gate` workflow builds.
   at one commit for ten minutes, oldest first, one at a time. So an agent
   finishing a jj change describes it with that trailer, pushes it, and
   leaves the rest to homelab; a change pushed only for review lacks the
-  trailer and is never delivered. It never retries a change whose delivery
-  failed until the change moves, never resolves a conflict, and sends a
+  trailer and is never delivered. It tracks the change's bookmark first, so
+  `luvus-deliver` may rebase it. It never retries a change whose delivery
+  failed until the change moves or `autodeliver retry` forgets the failure,
+  but delivers newer changes past it; it never resolves a conflict, and sends a
   desktop notification on each delivery or failure; homelab's canary timer
   deploys the result. `autodeliver pause` and `resume` stop and restart it,
   `autodeliver status` shows what it will do next, and `autodeliver log` the
@@ -448,8 +458,8 @@ separate topics.
   status, pipeline and pull request summaries, and formatting-only fixes.
 - Escalate configuration edits, conflicts, failed validation, Git mutations,
   forge writes, and delivery decisions to the primary agent.
-- Hand work between agents with luvus (`luvus agent prompt`, `read`, `keys`,
-  and `fork`). Parallel work is parallel topics, each in its own workspace.
+- Give each parallel task its own jj workspace, and run long-lived agents
+  in Rex sessions, as `luvus-issue` does.
 - Do not inspect `/nix/store` routinely. Prefer workspace files and Nix MCP
   package, option, and documentation queries; inspect the store only for an
   explicit user request, a specific path reported by a failure, or necessary

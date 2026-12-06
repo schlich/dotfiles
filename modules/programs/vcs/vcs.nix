@@ -139,6 +139,7 @@ in
   imports = [
     ./ci.nix
     ./delivery/autodeliver.nix
+    ./delivery/issues.nix
   ];
 
   # Other modules reach the wrapped git and jj through these options.
@@ -237,12 +238,9 @@ in
     # defaults; a global trunk() broke every repository without that remote.
     "--scope" = [
       {
-        # The checkout and its luvus task workspaces (~/.luvus/worktrees,
-        # named after the checkout's directory).
-        "--when".repositories = [
-          config.dotfiles.paths.dotfiles
-          "~/.luvus/worktrees/${baseNameOf config.dotfiles.paths.dotfiles}"
-        ];
+        # The checkout; its workspaces share its repository, so this
+        # covers them too.
+        "--when".repositories = [ config.dotfiles.paths.dotfiles ];
         git.push = "origin";
         git.fetch = "origin";
         revset-aliases."trunk()" = "main@origin";
@@ -269,6 +267,8 @@ in
     (pkgs.writeNuScriptBin "jj-dashboard" (builtins.readFile ../../../jj/dashboard.nu))
     ci.context-status
     luvusDeliver
+    # Runs the flake checks locally (AGENTS.md), on servers too.
+    pkgs.nix-fast-build
   ];
 
   dotfiles.retiredHomeFiles = [

@@ -50,8 +50,8 @@ def git-common-dir [dir: string] {
   if $result != null and $result.exit_code == 0 { $result.stdout | str trim } else { null }
 }
 
-# A session started inside a repository that takes Git writes, such as one
-# luvus drives, may run them. Only consulted for a mutating command, so
+# A session started inside a repository that takes Git writes
+# (gitWorkflowRepos) may run them. Only consulted for a mutating command, so
 # ordinary calls spawn no git.
 def git-writes-allowed [payload: record, repos: list<string>] {
   if ($repos | is-empty) { return false }

@@ -1,20 +1,22 @@
 ---
 type: feature
-description: Track local and remote Rex 1.0 sessions and terminal blocks inside Luvus, and attach interactively with rex-attach.
-stage: accepted
+description: Track local and remote Rex 1.0 sessions and terminal blocks inside Luvus, and attach interactively with rex-attach; removed with Luvus.
+stage: deprecated
+status: deprecated
 generated:
   by: antigravity/gemini-4-neon-high
   at: 2026-12-05T10:32:00Z
 sources:
-- id: module
-  resource: ../../../../modules/tooling/terminals/rex/luvus/default.nix
-  title: The dotfiles.rex Luvus module, luvus-rex service, and check
 - id: rex
   resource: ../../../../modules/tooling/terminals/rex/default.nix
   title: Rex 1.0 and rex-attach Home Manager configuration
 ---
 
 # Rex integration in Luvus
+
+*Deprecated 2026-12-06: the owner removed Luvus, and with it the `dotfiles.rex`
+Luvus module, the `luvus-rex` service, and its check. Rex and `rex-attach`
+stay.*
 
 ## Purpose
 

@@ -5,8 +5,8 @@ agent: project-specialist
 
 # Reconcile the jj-first flake workflow
 
-> Superseded: this repository now makes changes with jj in luvus task
-> workspaces and delivers them as Git branches through luvus. Where this
+> Superseded: this repository now makes changes with jj in its own
+> workspaces and delivers them with `luvus-deliver --rev`. Where this
 > prompt says otherwise, follow `AGENTS.md` (Version control, Delivery).
 
 Work on: ${input:task:Describe the change, question, or repo state to reconcile}

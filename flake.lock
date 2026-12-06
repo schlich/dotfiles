@@ -541,29 +541,6 @@
         "type": "github"
       }
     },
-    "flake-utils_2": {
-      "inputs": {
-        "systems": [
-          "agents",
-          "clients",
-          "llm-agents",
-          "systems"
-        ]
-      },
-      "locked": {
-        "lastModified": 1731533236,
-        "narHash": "sha256-l0KFg5HjrsfsO/JpG+r7fRrqm12kzFHyUHqHCVpMMbI=",
-        "owner": "numtide",
-        "repo": "flake-utils",
-        "rev": "11707dc2f618dd54ca8739b309ec4fc024de578b",
-        "type": "github"
-      },
-      "original": {
-        "owner": "numtide",
-        "repo": "flake-utils",
-        "type": "github"
-      }
-    },
     "gen-algebra": {
       "locked": {
         "lastModified": 1795504501,
@@ -1163,28 +1140,6 @@
       "original": {
         "owner": "numtide",
         "repo": "llm-agents.nix",
-        "type": "github"
-      }
-    },
-    "luvus": {
-      "inputs": {
-        "flake-utils": "flake-utils_2",
-        "nixpkgs": [
-          "system",
-          "nixpkgs"
-        ]
-      },
-      "locked": {
-        "lastModified": 1796468803,
-        "narHash": "sha256-4b9om5n262JuKv+3gXucYT34SuOozAXhgS6wwSq/1Ew=",
-        "owner": "RizRiyz",
-        "repo": "luvus",
-        "rev": "98823e6127327544c076180a0307c5e4545d58ec",
-        "type": "github"
-      },
-      "original": {
-        "owner": "RizRiyz",
-        "repo": "luvus",
         "type": "github"
       }
     },
@@ -2123,7 +2078,6 @@
     },
     "terminal": {
       "inputs": {
-        "luvus": "luvus",
         "multiplexer": "multiplexer",
         "shell": "shell",
         "taskers": "taskers",

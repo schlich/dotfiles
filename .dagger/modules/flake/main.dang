@@ -1,6 +1,6 @@
 """
 Builds this flake's checks in a Nix container, as nix-fast-build does for the
-luvus gate and nix-ci, with a Nix store that persists between runs.
+spindle's gate, with a Nix store that persists between runs.
 """
 type Flake {
   """

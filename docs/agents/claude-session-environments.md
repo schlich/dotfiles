@@ -18,8 +18,8 @@ the MCP servers, hooks and skills Home Manager installs.
 
 The default for this repository. The session has every MCP server, hook and
 skill that `modules/tooling/ai/` installs, the Nix dev shell, the browser
-pane, the luvus server and inline approval for privileged commands, so it
-can run the gate's checks, `luvus-deliver` and `system-switch`.
+pane and inline approval for privileged commands, so it can run the gate's
+checks, `luvus-deliver` and `system-switch`.
 
 It ends when the laptop sleeps or shuts down, and long builds load the
 laptop. Concurrent topics need their own jj workspaces (AGENTS.md,

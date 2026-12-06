@@ -27,7 +27,6 @@ let
       paseo = false;
       opencodeServer = false;
       t3code = false;
-      luvusWeb = false;
       rex = false;
       crossStream = false;
       omniroute = false;
@@ -122,8 +121,6 @@ let
           opencodeServer = true;
           # The always-on execution environment of the agent fleet.
           t3code = true;
-          # Its Luvus server, reachable from a browser like T3 Code.
-          luvusWeb = true;
           # Most agent sessions run here, so it delivers the jj changes they
           # push with `Deliver: auto`; as the canary, it then deploys them
           # itself before anyone switches a workstation.

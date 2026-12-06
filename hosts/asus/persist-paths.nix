@@ -73,7 +73,8 @@
         directory = ".gnupg";
         mode = "0700";
       }
-      # Luvus's session, task ledger, leases, and the task worktrees.
+      # The retired Luvus's state and the task worktrees it left, some of
+      # them holding unfinished work; drop this once they are cleared.
       {
         directory = ".luvus";
         mode = "0700";

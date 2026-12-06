@@ -44,8 +44,8 @@ in
   # was lost then; landed branches piled up again until 2026-10-19.
   imports = [ inputs.ci.homeModules.default ];
 
-  # Off since 2026-10-20: dotfiles, its only repository, moved to luvus and
-  # Git. List another ci repository here and enable it again to bring it back.
+  # Off since 2026-10-20: dotfiles, its only repository, delivers with its
+  # own luvus-deliver. List another ci repository here and enable it again to bring it back.
   config.services.ci-prune = {
     enable = false;
     package = cfg.package;

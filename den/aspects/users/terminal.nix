@@ -15,9 +15,6 @@
     # Agents enter devenv projects on servers too, such as T3 Code's on
     # homelab, whose `.envrc` needs the devenv command.
     ../../../modules/programs/shell/devenv.nix
-    # Luvus and its server, which run this repository's task board on every
-    # host an agent works from.
-    ../../../modules/programs/multiplexers/luvus.nix
     # The knowledge base CLI + sync timer and headless AI CLIs (Claude Code,
     # Codex, OpenCode, Antigravity CLI) with shared skills and MCP servers.
     ../../../modules/tooling/knowledge/iwe.nix

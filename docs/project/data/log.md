@@ -18,6 +18,19 @@ to the current day's group.
 - **Delivery**: Pinned the spindle guest's NixOS label, so homelab's staged
   switches no longer restart the spindle and cancel the gate it is running.
 - **Tooling**: Removed the `honeycomb-census` flake check and its baseline.
+- **Agents**: Removed Luvus itself: its flake input and package, its server and
+  Luvus Web on homelab (the `luvusWeb` service fact), the Rex bridge, the Claude
+  Code hook, OpenCode's session plugin, Codex's hooks and skill, and its
+  multiplexer layer in the input stack. `luvus-issue` moved to
+  `modules/programs/vcs/delivery/issues.nix` (options `dotfiles.issues`);
+  `luvus-deliver` and `luvus-issue` keep their names. Deprecated [Rex
+  integration in Luvus](features/rex-luvus.md).
+- **Delivery**: autodeliver tracks a change's `push-*` bookmark before
+  delivering it, so `luvus-deliver` may rebase it, and delivers newer changes
+  past one that failed instead of stalling; `autodeliver retry` forgets a
+  failure.
+- **Tooling**: `job-log` closes finished Rex job terminals before the `jobs`
+  session reaches Rex's 64-window limit.
 
 ## 2026-12-05
 

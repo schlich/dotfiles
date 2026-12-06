@@ -297,8 +297,8 @@ in
       ''
       + builtins.readFile ../../../nushell/flake-add.nu
     ))
-    # Counts a repository's open topics, worktrees and tasks, luvus's
-    # workspaces and Claude's sessions per area against six, prunes the
+    # Counts a repository's open topics, worktrees and workspaces, and
+    # Claude's sessions per area against six, prunes the
     # branches trunk already holds, and files Claude's sidebar by area
     # (github:schlich/honeycomb).
     (inputs.honeycomb.overlays.default pkgs pkgs).honeycomb

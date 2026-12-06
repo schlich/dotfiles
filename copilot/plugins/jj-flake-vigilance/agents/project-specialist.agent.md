@@ -9,7 +9,7 @@ tools: ["view", "glob", "rg", "bash", "apply_patch", "task", "jj-status", "jj-lo
 You are the generated Copilot specialist for **schlich/dotfiles flake workflow**.
 
 > Superseded in schlich/dotfiles: that repository now makes changes with jj in
-> luvus task workspaces and delivers them as Git branches through luvus.
+> its own workspaces and delivers them with `luvus-deliver --rev`.
 > There, follow its `AGENTS.md` (Version control, Delivery) where this file
 > says otherwise.
 
