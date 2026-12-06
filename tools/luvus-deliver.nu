@@ -37,6 +37,11 @@ const gate_workflow = "@gate@"
 # The gate workflow's name; tests name theirs with LUVUS_DELIVER_GATE.
 def gate-name [] { $env.LUVUS_DELIVER_GATE? | default $gate_workflow }
 
+# The host that runs the delivery queue (autodeliver), which vcs.nix names.
+# `luvus-deliver --rev` asks it over ssh, or runs `autodeliver` itself on
+# that host; LUVUS_DELIVER_QUEUE=local makes the tests do the same.
+const queue_host = "@queue@"
+
 # vcs.nix replaces this with honeycomb's store path; unreplaced, as in the
 # tests, `honeycomb` comes from PATH.
 const default_honeycomb = "@honeycomb@"
@@ -1033,23 +1038,32 @@ def jj-lines [repo: path, revset: string, template: string] {
 # conflicted change stops it, as it would stop the push.
 def ready-change [repo: path, rev: string] {
   jj-at $repo git fetch --remote origin | ignore
-  let ids = (jj-lines $repo $rev 'change_id')
-  if ($ids | length) != 1 {
-    error make --unspanned { msg: $"--rev ($rev) names ($ids | length) revisions; name one change." }
+  # Revsets below name the commit, not the change: a change the queue
+  # rebased is still visible at its old commit through its push-* bookmark on
+  # the knot, and its change ID then names both.
+  let targets = (jj-lines $repo $rev 'commit_id')
+  if ($targets | length) != 1 {
+    error make --unspanned { msg: $"--rev ($rev) names ($targets | length) revisions; name one change." }
   }
-  let change = ($ids | first)
-  let stack = $"trunk\(\)..($change)"
-  if (jj-lines $repo $stack 'change_id' | is-empty) {
+  mut target = ($targets | first)
+  let change = (jj-lines $repo $target 'change_id' | first)
+  if (jj-lines $repo $"trunk\(\)..($target)" 'commit_id' | is-empty) {
     error make --unspanned { msg: $"($rev) is already in trunk\(\); nothing to deliver." }
   }
-  if (jj-lines $repo $"trunk\(\) & ::($change)" 'commit_id' | is-empty) {
-    let others = '(bookmarks() | remote_bookmarks(remote=exact:"origin")) ~ (bookmarks(glob:"push-*") | remote_bookmarks(glob:"push-*"))'
-    let held = (jj-lines $repo $"\(($stack)\) & ::\(($others)\)" 'change_id.short()')
+  if (jj-lines $repo $"trunk\(\) & ::($target)" 'commit_id' | is-empty) {
+    let others = '(bookmarks() | remote_bookmarks(remote=exact:"origin")) ~ (bookmarks(glob:"push-*") | remote_bookmarks(glob:"push-*") | bookmarks(glob:"gate/*") | remote_bookmarks(glob:"gate/*"))'
+    let held = (jj-lines $repo $"\(trunk\(\)..($target)\) & ::\(($others)\)" 'change_id.short()')
     if ($held | is-not-empty) {
       error make --unspanned { msg: $"($rev) is not on trunk\(\), and other branches hold ($held | str join ', ') beneath it, so it cannot be rebased. Move only your own changes: jj rebase -s ROOT -d 'trunk\(\)'." }
     }
-    jj-at $repo rebase --branch $change --destination 'trunk()' | ignore
+    # A bookmark of our own carries the commit through the rebase.
+    let mark = $"luvus-deliver/($change | str substring 0..11)"
+    jj-at $repo bookmark set $mark -r $target | ignore
+    jj-at $repo rebase --branch $target --destination 'trunk()' | ignore
+    $target = (jj-lines $repo $mark 'commit_id' | first)
+    jj-at $repo bookmark delete $mark | ignore
   }
+  let stack = $"trunk\(\)..($target)"
   let undescribed = (jj-lines $repo $"\(($stack)\) & description\(exact:\"\"\)" 'change_id.short()')
   if ($undescribed | is-not-empty) {
     error make --unspanned { msg: $"Describe these changes first \(`jj describe -r ID -m MESSAGE`\): ($undescribed | str join ', ')" }
@@ -1061,8 +1075,8 @@ def ready-change [repo: path, rev: string] {
   let template = (jj-at $repo config get templates.git_push_bookmark | str trim)
   {
     change: $change
-    sha: (jj-lines $repo $change 'commit_id' | first)
-    bookmark: (jj-lines $repo $change $template | first)
+    sha: $target
+    bookmark: (jj-lines $repo $target $template | first)
   }
 }
 
@@ -1143,13 +1157,18 @@ def "main gate-guarantees" [
   print $"The (gate-name) workflow runs on every push of ($gated_branches | get name | str join ' and ') and builds gateChecks."
 }
 
-# --env, so the cd to the main checkout outlasts main: Nushell restores a
+# Deliver now: what the queue (autodeliver) runs for the top of a train. It
+# assumes nothing else moves main meanwhile, which the queue makes true; run
+# by hand, it would race the queue, so use `luvus-deliver --rev` instead.
+# --branch delivers a Git branch, which the gate no longer runs on; it stays
+# for the checks of the verdict and mitigations.
+# --env, so the cd to the main checkout outlasts it: Nushell restores a
 # script's starting directory when main returns, which fails the script if
 # pruning deleted it.
-def --env main [
+def --env "main land" [
   --repo: path = "."                     # Any checkout of the repository
-  --branch: string = "luvus/integration" # The branch luvus merges finished tasks into
-  --rev: string                          # A jj change to deliver instead, with its stack, from the jj workspace --repo names
+  --branch: string = "luvus/integration" # A Git branch to deliver instead of --rev
+  --rev: string                          # A jj change to deliver, with its stack, from the jj workspace --repo names
   --timeout: duration = 3hr # The spindle's own workflow timeout, plus the canary
 
   --poll: duration = 30sec
@@ -1275,6 +1294,166 @@ def report-gate [run: record, waiting_since: datetime] {
   let message = ([$what $run.url?] | compact | str join ' · ')
   let state = match $run.status { success => 'done', failed | timeout | cancelled => 'error', _ => 'working' }
   delivery-progress $"spindle/(gate-name)" $message $state
+}
+
+# ── Submitting to the queue ──────────────────────────────────────────────
+
+# Run `autodeliver ARGS` where the queue runs: here when this host has it (or
+# the tests say so), otherwise on the queue host over ssh.
+def --wrapped queue [...args: string] {
+  let here = ($env.LUVUS_DELIVER_QUEUE? == "local") or (which autodeliver | is-not-empty)
+  if $here {
+    ^autodeliver ...$args | complete
+  } else if ($queue_host | str starts-with "@") {
+    { exit_code: 1, stdout: "", stderr: "no queue host is configured" }
+  } else {
+    ^ssh -o ConnectTimeout=15 -o BatchMode=yes $queue_host autodeliver ...$args | complete
+  }
+}
+
+# The queue's state, or null when it cannot be reached.
+def queue-status [] {
+  let r = (queue status --json)
+  if $r.exit_code != 0 { return null }
+  try { $r.stdout | from json } catch { null }
+}
+
+# The description with the trailer `Deliver: auto`, which puts a pushed
+# change in the queue, added to its trailers or as a new paragraph.
+def with-trailer [description: string] {
+  if $description =~ '(?m)^Deliver: auto$' { return $description }
+  let body = ($description | str trim --right)
+  let last = ($body | split row "\n\n" | last | lines)
+  let trailers = ($last | is-not-empty) and ($last | all {|line| $line =~ '^[A-Za-z][A-Za-z0-9-]*: ' })
+  if $trailers { $"($body)\nDeliver: auto\n" } else { $"($body)\n\nDeliver: auto\n" }
+}
+
+# What the queue is doing with `change`, as one line, and whether it failed
+# it: queued, in the train about to start, or in the train being gated.
+def queue-progress [status: any, change: string, pushed: string] {
+  if $status == null { return { line: "queue unreachable; waiting for main", failed: null } }
+  let failed = ($status.failed? | default [] | where {|f| ($f.change | str starts-with $change) and $f.sha == $pushed } | get -o 0)
+  if $failed != null { return { line: "failed", failed: $failed } }
+  let train = ($status.train? | default null)
+  if $train != null and ($train.changes? | default [] | any {|c| $c | str starts-with $change }) {
+    let others = ($train.changes | length) - 1
+    let gate = (try { gate-run $train.top } catch { null })
+    let gated = if $gate == null { "stacked; waiting for the gate" } else { $"gate ($gate.status): ($gate.url)" }
+    let with = if $others == 0 { "alone" } else { $"with ($others) other change(if $others == 1 { '' } else { 's' })" }
+    return { line: $"in a train ($with), ($gated)", failed: null }
+  }
+  if ($status.next? | default [] | any {|m| $m.change? | default '' | str starts-with $change }) {
+    return { line: "starting its train", failed: null }
+  }
+  let state = if ($status.paused? | default false) { "queued; the queue is paused" } else if ($status.running? | default false) { "queued behind the train being delivered" } else { "queued" }
+  { line: $state, failed: null }
+}
+
+# The queue rebases a stack onto main under the same change IDs, so the
+# commits here are left behind. Move an empty working copy onto trunk() and
+# abandon them, unless other work builds on them.
+def tidy-workspace [repo: path, changes: list<string>] {
+  let old = $"\(($changes | each {|c| $'change_id\(($c)\)' } | str join ' | ')\) ~ ::trunk\(\)"
+  if (jj-lines $repo $old 'commit_id' | is-empty) { return }
+  if (jj-lines $repo $"@ & empty\(\) & children\(($old)\)" 'commit_id' | is-not-empty) {
+    jj-at $repo rebase -r '@' -d 'trunk()' | ignore
+  }
+  let built_on = (jj-lines $repo $"children\(($old)\) ~ \(($old)\)" 'change_id.short()')
+  if ($built_on | is-not-empty) {
+    print $"Left the delivered changes' old commits here: ($built_on | str join ', ') build on them."
+    return
+  }
+  jj-at $repo abandon $old | ignore
+}
+
+# Put a jj change, with the stack beneath it, in the delivery queue on the
+# queue host and wait until main holds it. The queue stacks it with whatever
+# else is ready, gates the stack once, and moves main to it, so deliveries
+# never race and no gate judges an outdated main. This adds the trailer
+# `Deliver: auto` to the change's description, pushes it as its push-*
+# bookmark, and asks the queue to take it without its quiet period.
+def main [
+  --repo: path = "."             # The jj workspace the change is in
+  --rev: string                  # The change to deliver, with its stack
+  --no-wait                      # Submit it and return
+  --timeout: duration = 6hr      # How long to wait for main to hold it
+  --poll: duration = 20sec
+] {
+  if $rev == null { error make --unspanned { msg: "Name the change to deliver: luvus-deliver --rev REV" } }
+  jj-at $repo git fetch --remote origin | ignore
+  let targets = (jj-lines $repo $rev 'commit_id')
+  if ($targets | length) != 1 {
+    error make --unspanned { msg: $"--rev ($rev) names ($targets | length) revisions; name one change." }
+  }
+  let first_target = ($targets | first)
+  let change = (jj-lines $repo $first_target 'change_id' | first)
+  let stack = $"trunk\(\)..($first_target)"
+  if (jj-lines $repo $stack 'commit_id' | is-empty) {
+    print $"($rev) is already in trunk\(\); nothing to deliver."
+    return
+  }
+  let undescribed = (jj-lines $repo $"\(($stack)\) & description\(exact:\"\"\)" 'change_id.short()')
+  if ($undescribed | is-not-empty) {
+    error make --unspanned { msg: $"Describe these changes first \(`jj describe -r ID -m MESSAGE`\): ($undescribed | str join ', ')" }
+  }
+  let conflicted = (jj-lines $repo $"\(($stack)\) & conflicts\(\)" 'change_id.short()')
+  if ($conflicted | is-not-empty) {
+    error make --unspanned { msg: $"Resolve the conflicts in ($conflicted | str join ', ') first." }
+  }
+  let changes = (jj-lines $repo $stack 'change_id')
+  let description = (jj-at $repo log --no-graph -r $first_target -T 'description')
+  let wanted = (with-trailer $description)
+  if $wanted != $description {
+    jj-at $repo describe -r $first_target -m $wanted | ignore
+  }
+  # Describing rewrote the commit; an earlier push may still show the old one.
+  let rewritten = (jj-lines $repo $"latest\(change_id\(($change)\) ~ ::remote_bookmarks\(remote=exact:\"origin\"\)\)" 'commit_id')
+  let top = if ($rewritten | is-empty) { $first_target } else { $rewritten | first }
+  jj-at $repo git push --remote origin --change $top | ignore
+  let template = (jj-at $repo config get templates.git_push_bookmark | str trim)
+  let bookmark = (jj-lines $repo $top $template | first)
+  let pushed = (jj-lines $repo $"present\(($bookmark)@origin\)" 'commit_id' | get -o 0)
+  if $pushed != $top {
+    error make --unspanned { msg: $"($bookmark) on the knot is ($pushed | default 'missing'), not ($top | str substring 0..11); submit it again." }
+  }
+  let short = ($change | str substring 0..7)
+  delivery-progress queue $"submitted ($short) at ($top | str substring 0..11) as ($bookmark)" working
+  let asked = (queue submit $change)
+  if $asked.exit_code != 0 {
+    print $"The queue did not take it at once \(($asked.stderr | str trim | lines | last 1 | get -o 0 | default '')\); its next pass finds it after the quiet period."
+  }
+  if $no_wait { return }
+
+  let deadline = ((date now) + $timeout)
+  mut previous = ""
+  loop {
+    jj-at $repo git fetch --remote origin | ignore
+    let landed = (jj-lines $repo $"change_id\(($change)\) & ::trunk\(\)" 'commit_id')
+    if ($landed | is-not-empty) {
+      let sha = ($landed | first)
+      delivery-progress queue $"delivered: main holds ($short) at ($sha | str substring 0..11)" done
+      try { tidy-workspace $repo $changes } catch {|err| print $"Could not tidy the workspace: ($err.msg)" }
+      # What each host needs now, as a delivery reports it.
+      let root = (main-checkout $repo)
+      ^git -C $root fetch --quiet origin main
+      let rev = (^git -C $root rev-parse origin/main | str trim)
+      try { print (steps-summary (host-steps $root $rev (den-reach $root $rev)) $rev) } catch {|err| print $"Could not work out what each host needs: ($err.msg); run `luvus-deliver hosts`." }
+      return
+    }
+    let progress = (queue-progress (queue-status) $change $top)
+    if $progress.failed != null {
+      delivery-progress queue $"failed: ($progress.failed.error? | default 'see autodeliver log')" error
+      error make --unspanned { msg: $"The queue could not deliver ($short): ($progress.failed.error? | default 'see `autodeliver log` on the queue host'). Fix it and run luvus-deliver --rev again." }
+    }
+    if $progress.line != $previous {
+      delivery-progress queue $progress.line working
+      $previous = $progress.line
+    }
+    if (date now) > $deadline {
+      error make --unspanned { msg: $"Timed out after ($timeout) waiting for main to hold ($short): ($progress.line)." }
+    }
+    sleep $poll
+  }
 }
 
 # Push main to the GitHub mirror, when this checkout has one. The knot is

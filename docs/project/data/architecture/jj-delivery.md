@@ -70,4 +70,6 @@ only); renaming `luvus-deliver` to `deliver` (the classifier's own
 `tools/luvus-deliver.nu`).
 
 It supersedes [luvus jj workspaces](luvus-jj-workspaces.md) and [Deliver on
-ship](deliver-on-ship.md).
+ship](deliver-on-ship.md). Since the evening of 2026-12-06 every delivery goes
+through one queue, and the gate runs on `gate/*` refs rather than `push-*`: see
+[Delivery queue](delivery-queue.md).

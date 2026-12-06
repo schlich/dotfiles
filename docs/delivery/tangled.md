@@ -21,14 +21,17 @@ the knot's and spindle's hostnames, the clone URLs, and the gate's name.
 
 ## How a commit reaches main
 
-1. `luvus-deliver --rev REV` (run by hand, or by homelab's autodeliver for
-   a change pushed with the `Deliver: auto` trailer) rebases the change's
-   stack onto `trunk()` when it does not contain it yet, refusing commits
-   another bookmark holds, undescribed changes, and conflicts, and pushes it
-   to the knot (`origin`) as `gate/ID`, which it deletes, with the change's
-   `push-*` bookmark, once `main` holds the change. The knot tells the
-   spindle, which runs every workflow whose `when` matches; only a delivery
-   pushes `gate/*`, so a push for review runs no gate.
+1. A change enters the delivery queue, homelab's autodeliver, when it is
+   pushed as its `push-*` bookmark with the trailer `Deliver: auto`:
+   `luvus-deliver --rev REV` adds the trailer, pushes it, submits it, and
+   waits until `main` holds it. The queue stacks every ready change onto the
+   current `main` into one train, leaving out any that conflict, and runs
+   `luvus-deliver land` for its top, one train at a time, which pushes the
+   top to the knot (`origin`) as `gate/ID` and deletes that ref and the
+   train's `push-*` bookmarks once `main` holds it. The knot tells the
+   spindle, which runs every workflow whose `when` matches; only a train
+   pushes `gate/*`, so a push for review, or a change waiting in the queue,
+   runs no gate.
 1. `gate.yml` builds `gateChecks.x86_64-linux` (the flake checks, asus's
    system and home, and homelab's system) in a microVM, with one evaluator
    that never restarts, so the hosts' configurations are evaluated once.

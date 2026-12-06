@@ -15,6 +15,9 @@ def expect [name: string, actual: any, expected: any] {
 }
 
 def main [script: path] {
+  # The deliveries below report progress to PST_FILE; one inherited from a
+  # job-log job would put the fixtures' gate runs in that job's status.
+  if 'PST_FILE' in $env { hide-env PST_FILE }
   let script = ($script | path expand)
   let tmp = (mktemp --directory)
   $env.GIT_AUTHOR_NAME = "check"
@@ -209,7 +212,7 @@ def main [script: path] {
   }
   let deliver = {|name: string, edits: record|
     let head = (do $case $name $edits)
-    let result = (do $run [--repo $repo])
+    let result = (do $run [land --repo $repo])
     { head: $head, result: $result, pushed: (do $pushed) }
   }
   let rekeyed = (do $deliver unrekeyed { "secrets/token.age": (do $age [JgP3tw] "v3") })
@@ -294,7 +297,7 @@ def main [script: path] {
   let shipped = (do $case shipped { "docs/guide.md": "# Guide\n\nShipped.\n" })
   let path = ($env.PATH | each {|p| $p | split row (char esep) } | flatten | prepend $bin)
   let spindle_pst = ($tmp | path join spindle-pst.jsonl)
-  let delivered = (with-env { PATH: $path, PST_FILE: $spindle_pst } { do $run [--repo $repo] })
+  let delivered = (with-env { PATH: $path, PST_FILE: $spindle_pst } { do $run [land --repo $repo] })
   $failures = ($failures | append (expect "a delivery fast-forwards main and the local main tasks start from" [(^git -C $origin rev-parse main | str trim) (^git -C $repo rev-parse main | str trim)] [$shipped $shipped]))
   let spindle_reports = (if ($spindle_pst | path exists) { open --raw $spindle_pst | lines | each { from json } | select id state msg } else { [] })
   $failures = ($failures | append (expect "a spindle delivery writes gate progress to PST_FILE" [
@@ -364,12 +367,12 @@ def main [script: path] {
   }
   let stage_of = {|head: string| open --raw $ledger | lines | each { from json } | where head == $head | last | get stage }
   let inside = (do $task_worktree from-task)
-  let in_task = (with-env { PATH: $path, PRUNE_DELETES: $inside.wt } { do { cd $inside.wt; do $run [--repo $inside.wt] } })
+  let in_task = (with-env { PATH: $path, PRUNE_DELETES: $inside.wt } { do { cd $inside.wt; do $run [land --repo $inside.wt] } })
   $failures = ($failures | append (expect "a delivery started in a worktree main holds keeps it and leaves pruning for later" [
     $in_task.exit_code ($in_task.stdout | str contains "Left pruning for later") ($inside.wt | path exists) ($pruned | path exists) (do $stage_of $inside.head) (^git -C $origin rev-parse main | str trim)
   ] [0 true true false delivered $inside.head]))
   let outside = (do $task_worktree from-main)
-  let from_main = (with-env { PATH: $path, PRUNE_DELETES: $outside.wt } { do { cd $repo; do $run [--repo $outside.wt] } })
+  let from_main = (with-env { PATH: $path, PRUNE_DELETES: $outside.wt } { do { cd $repo; do $run [land --repo $outside.wt] } })
   let printed = ($from_main.stdout | lines | enumerate)
   let report_at = ($printed | where {|l| $l.item | str starts-with "What each host needs" } | get -o 0.index)
   let pruned_at = ($printed | where {|l| $l.item | str contains "stub: pruned" } | get -o 0.index)
@@ -382,7 +385,7 @@ def main [script: path] {
   ^git -C $side add side.txt
   ^git -C $side commit --quiet -m side
   let side_head = (do $case side-delivery { "docs/guide.md": "# Guide\n\nSide.\n" })
-  let from_side = (with-env { PATH: $path, PRUNE_DELETES: $side } { do { cd $side; do $run [--repo $side] } })
+  let from_side = (with-env { PATH: $path, PRUNE_DELETES: $side } { do { cd $side; do $run [land --repo $side] } })
   $failures = ($failures | append (expect "a delivery whose starting worktree pruning deletes still ends well" [
     $from_side.exit_code ($from_side.stderr | str contains "non-existent directory") (do $stage_of $side_head) ($side | path exists)
   ] [0 false delivered false]))
@@ -403,7 +406,7 @@ def main [script: path] {
   ^chmod +x ($bin | path join ssh)
   let canary = {|name: string, file: string, reverted: bool|
     let head = (do $case $name { $file: $"{ shared = \"($name)\"; }\n" })
-    let result = (with-env { PATH: $path, CANARY_RAN: $head, CANARY_REVERTED: (if $reverted { $head } else { "" }) } { do $run [--repo $repo --poll "1sec"] })
+    let result = (with-env { PATH: $path, CANARY_RAN: $head, CANARY_REVERTED: (if $reverted { $head } else { "" }) } { do $run [land --repo $repo --poll "1sec"] })
     { head: $head, result: $result, main: (^git -C $origin rev-parse main | str trim) }
   }
   let deployed = (do $canary canary-ok "hosts/shared.nix" false)
@@ -424,7 +427,7 @@ def main [script: path] {
     rm --force $rex_log
     (if $ssh_works { $ssh_stub } else { $ssh_check }) | save --force ($bin | path join ssh)
     let head = (do $case $name { "hosts/shared.nix": $"{ shared = \"($name)\"; }\n" })
-    let result = (with-env ({ PATH: $path, CANARY_RAN: $head, CANARY_REVERTED: "", REX_HOSTS: homelab } | merge $extra) { do $run [--repo $repo --poll "1sec" ...$args] })
+    let result = (with-env ({ PATH: $path, CANARY_RAN: $head, CANARY_REVERTED: "", REX_HOSTS: homelab } | merge $extra) { do $run [land --repo $repo --poll "1sec" ...$args] })
     { head: $head, result: $result, log: (if ($rex_log | path exists) { open --raw $rex_log | lines } else { [] }) }
   }
   let through_rex = (do $rex_case canary-rex {} false [])
@@ -477,7 +480,7 @@ def main [script: path] {
   let commit_of = {|change: string| do $jj [log --no-graph -r $change -T commit_id] | get stdout }
   let origin_main = {|| ^git -C $origin rev-parse main | str trim }
   let on_origin = {|ref: string| (^git -C $origin rev-parse --verify --quiet $"refs/heads/($ref)" | complete | get exit_code) == 0 }
-  let deliver_rev = {|change: string| with-env { PATH: $path } { do $run [--repo $jjrepo --rev $change] } }
+  let deliver_rev = {|change: string| with-env { PATH: $path } { do $run [land --repo $jjrepo --rev $change] } }
   # An error as one line, however the error renderer wrapped it.
   let unwrapped = {|text: string| $text | str replace --all --regex '\s*\n\s*\|?\s*' ' ' }
 
@@ -512,6 +515,56 @@ def main [script: path] {
   $failures = ($failures | append (expect "an undescribed jj change is refused" [
     ($undescribed_run.exit_code != 0) (do $unwrapped $undescribed_run.stderr | str contains "Describe these changes first") (do $origin_main)
   ] [true true $before]))
+  # `luvus-deliver --rev` submits to the queue and waits for main. A stub
+  # autodeliver stands in for the queue host: `submit` lands the pushed
+  # change by moving main to it, unless QUEUE_FAILS names a failure, which
+  # `status --json` then reports for that commit.
+  let queue_log = ($tmp | path join queue.log)
+  let queue_status = ($tmp | path join queue-status.json)
+  [
+    "#!/bin/sh"
+    $"echo \"$*\" >> '($queue_log)'"
+    "case \"$1\" in"
+    "  submit)"
+    "    [ -n \"$QUEUE_FAILS\" ] && exit 0"
+    "    ref=\"push-$(printf '%s' \"$2\" | cut -c1-12)\""
+    $"    git -C '($origin)' update-ref refs/heads/main \"$\(git -C '($origin)' rev-parse \"refs/heads/$ref\"\)\" ;;"
+    "  status)"
+    $"    cat '($queue_status)' ;;"
+    "esac"
+  ] | str join "\n" | save --force ($bin | path join autodeliver)
+  ^chmod +x ($bin | path join autodeliver)
+  '{"failed": [], "expedite": []}' | save --force $queue_status
+  let submit = {|change: string, extra: record| with-env ({ PATH: $path, LUVUS_DELIVER_QUEUE: local } | merge $extra) { do $run [--repo $jjrepo --rev $change --poll "1sec" --timeout "30sec"] } }
+
+  let queued = (do $jj_change queued 'trunk()' "jj through the queue")
+  let queued_run = (do $submit $queued {})
+  let queued_desc = (do $jj [log --no-graph -r $"change_id\(($queued)\)" -T description] | get stdout)
+  $failures = ($failures | append (expect "luvus-deliver --rev adds the trailer, submits the change, and waits until main holds it" [
+    $queued_run.exit_code ($queued_desc | str contains "Deliver: auto") (open --raw $queue_log | str contains $"submit ($queued)") ($queued_run.stdout | str contains "delivered: main holds") (do $origin_main)
+  ] [0 true true true (do $jj [log --no-graph -r $"change_id\(($queued)\) & ::trunk\(\)" -T commit_id] | get stdout)]))
+
+  let refused = (do $jj_change refused 'trunk()' "jj the queue refuses")
+  let refused_before = (do $origin_main)
+  # The queue reports the pushed commit failed, once it is pushed.
+  let refused_run = (with-env { QUEUE_FAILS: "1" } {
+    job spawn {
+      for _ in 1..60 {
+        let sha = (^git -C $origin rev-parse --verify --quiet $"refs/heads/push-($refused | str substring 0..11)" | complete | get stdout | str trim)
+        if $sha != "" {
+          { failed: [{ change: $refused, sha: $sha, error: "it conflicts with main" }] } | to json | save --force $queue_status
+          break
+        }
+        sleep 200ms
+      }
+    } | ignore
+    do $submit $refused { QUEUE_FAILS: "1" }
+  })
+  $failures = ($failures | append (expect "luvus-deliver --rev stops when the queue fails the change, with main where it was" [
+    ($refused_run.exit_code != 0) (do $unwrapped $refused_run.stderr | str contains "it conflicts with main") (do $origin_main)
+  ] [true true $refused_before]))
+  '{"failed": [], "expedite": []}' | save --force $queue_status
+
   hide-env JJ_CONFIG
   # The git cases below start from the repository's local main, which only
   # the jj clone's deliveries moved.
@@ -526,7 +579,7 @@ def main [script: path] {
   let integration_wt = ($tmp | path join wt-integration)
   ^git -C $repo worktree add --quiet $integration_wt luvus/integration
   rm --force $pruned
-  let from_integration = (with-env { PATH: $path } { do { cd $integration_wt; do $run [--repo $integration_wt] } })
+  let from_integration = (with-env { PATH: $path } { do { cd $integration_wt; do $run [land --repo $integration_wt] } })
   $failures = ($failures | append (expect "a delivery started in the integration worktree still prunes" [
     $from_integration.exit_code ($from_integration.stdout | str contains "Left pruning for later") ($pruned | path exists)
   ] [0 false true]))

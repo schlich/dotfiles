@@ -81,13 +81,14 @@ Every change is a jj change in its own workspace:
 1. `jj workspace add --colocate --name NAME --revision 'trunk()' ~/Nix/.workspaces/dotfiles/NAME`
    makes the workspace beside the checkout.
 1. `prek run --all-files` runs the formatting and lint hooks.
-1. `luvus-deliver --repo WORKSPACE --rev REV` rebases the stack onto
-   `trunk()`, pushes it to the knot, waits for the spindle's `gate` workflow
-   (`gateChecks.x86_64-linux`) on that commit, fast-forwards `main`, and
-   mirrors it to GitHub. High-risk changes (secrets, hosts, boot, storage,
-   security, the gate) must pass the mitigations their verdict names first.
-   A change pushed with the trailer `Deliver: auto` is delivered the same
-   way by homelab's autodeliver timer.
+1. `luvus-deliver --repo WORKSPACE --rev REV` submits the change to the
+   delivery queue on homelab and waits until `main` holds it. The queue
+   stacks every ready change onto `main` into one train, which the spindle's
+   `gate` workflow (`gateChecks.x86_64-linux`) judges once; then `main`
+   fast-forwards to it and is mirrored to GitHub. High-risk changes
+   (secrets, hosts, boot, storage, security, the gate) must pass the
+   mitigations their verdict names first. An agent can instead push a change
+   with the trailer `Deliver: auto`, and the queue takes it the same way.
 
 Dagger also runs the flake checks but gates nothing.
 [docs/delivery/](docs/delivery/) covers the knot and spindle, Dagger, and

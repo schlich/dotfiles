@@ -112,6 +112,9 @@ let
   # allows it and the spindle's gate workflow passes on it. It runs the wrapped jj, so this repository's jj scope applies.
   # It ends with `honeycomb prune --yes`, so nothing it delivered stays behind.
   tangled = import ../../../hosts/homelab/tangled.nix;
+  # The host whose autodeliver is the delivery queue (Den's luvusDeliver
+  # service); `luvus-deliver --rev` submits to it over ssh from elsewhere.
+  queueHost = "homelab";
   luvusDeliver = pkgs.writeNuScriptBin "luvus-deliver" (
     builtins.replaceStrings
       [
@@ -122,6 +125,7 @@ let
         "@repo_web@"
         "@gate@"
         "@jj@"
+        "@queue@"
       ]
       [
         "${../../../tools/den-reach.nix}"
@@ -131,6 +135,7 @@ let
         tangled.repo.web
         tangled.gateWorkflow
         (lib.getExe jj)
+        queueHost
       ]
       (builtins.readFile ../../../tools/luvus-deliver.nu)
   );

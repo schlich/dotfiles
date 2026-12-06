@@ -318,60 +318,56 @@ spindle's `gate` workflow builds.
   `nix-fast-build --skip-cached --no-nom --eval-workers 3 --eval-max-memory-size 3072 --flake path:.#gateChecks.x86_64-linux`
   as a `job-log` job with `--memory-max 10G`; with the default eight
   workers, the two closures pushed one build past 10 GiB.
-- `luvus-deliver --repo WORKSPACE --rev REV` delivers a jj change and the
-  stack beneath it. It first works out the delivery's risk, which
-  `luvus-deliver risk` previews: from Den, which hosts each changed file
-  reaches, and from the paths it changes. It rebases the stack onto
-  `trunk()` when needed, refusing a stack with commits another bookmark
-  holds, undescribed changes, or conflicts; pushes it as the change's
-  `push-*` bookmark; waits for the spindle's `gate` workflow to succeed on
-  that exact commit; fast-forwards `main` to it; pushes `main` to the GitHub
-  mirror; and deletes the bookmark. Tangled has no branch protection, so
-  `luvus-deliver` is what guards `main`: never push `main` by hand, never
-  force-push to the knot, and never merge a pull request on tangled.org
-  (`docs/delivery/tangled.md`). It waits for homelab to build, so run it as
-  a `job-log` job, which runs in a Rex terminal and survives a harness
-  restart as long as its closure names no session variable
-  (`job-log LOG --cwd DIR { luvus-deliver --repo DIR --rev REV }`; the
-  result's `mode` is `rex`). Without `--rev` it delivers a Git branch, which
-  it refuses unless the gate runs on that branch.
+- Every delivery goes through one queue: autodeliver
+  (`tools/autodeliver.nu`, `dotfiles.autodeliver`) on the host with
+  `services.luvusDeliver` (homelab). A change is in the queue once it is
+  pushed as its `push-*` bookmark with the trailer `Deliver: auto` in its
+  description. Each pass, every two minutes and at once on a submission,
+  stacks every ready change, oldest first, onto the current `main` into one
+  train, and lands its top with `luvus-deliver land`, one train at a time:
+  the spindle gates the train once, on exactly what `main` becomes, and no
+  two deliveries race for `main`. A change is ready once it has stayed at
+  one commit for ten minutes, or at once when submitted. A change that
+  conflicts with those ahead of it is left out and marked failed; a failed
+  train of several goes again one change at a time to find the cause; a
+  failed change waits until it is pushed again or `autodeliver retry`
+  forgets the failure, and the changes behind it still go. `luvus-deliver land` works out the delivery's risk, which `luvus-deliver risk` previews
+  (from Den, which hosts each changed file reaches, and from the paths it
+  changes), runs the mitigations, pushes the train's top as `gate/ID`,
+  waits for the spindle's `gate` workflow on it, fast-forwards `main`,
+  mirrors `main` to GitHub, and deletes the delivered refs. Tangled has no
+  branch protection, so the queue is what guards `main`: never push `main`
+  by hand, never run `luvus-deliver land` yourself, never force-push to the
+  knot, and never merge a pull request on tangled.org
+  (`docs/delivery/tangled.md`). `autodeliver status` shows the queue, the
+  train, and the failures, `autodeliver log` the actions it took,
+  `autodeliver pause` and `resume` stop and restart it, and each train's
+  output is under `~/.local/state/autodeliver/logs/` on homelab. It
+  switches no workstation: homelab's canary timer deploys what lands, and
+  asus takes it at its next `system-switch --with-home`.
 - Gating and delivering run themselves; the user has authorized this
-  standing path, so a finished change needs no request to deliver it.
-  A session working with the user delivers from the workspace with
-  `luvus-deliver --rev`, then applies the result as "Applying
-  configuration" describes (`system-switch asus --with-home` on asus).
-  An agent nobody waits on, such as `luvus-issue`'s, or a change the user
-  asks to queue, instead gives its top change the trailer `Deliver: auto`
-  and pushes it with `jj git push --change REV`, for homelab's autodeliver
-  (below). Related changes go out as one stack: the spindle gates one
-  change at a time, and each delivery that moves `main` sends every other
-  waiting change back through the gate. A failed
-  gate or mitigation stops the delivery and names what to fix; fix it in
-  the change and deliver again. A gate that ends "step context canceled"
-  was cut short (the spindle restarted), not failed: deliver again.
-  Resolve conflicts automatically when the intended result is clear;
-  preserve the changes from both sides and rerun the relevant checks. Ask
-  only when resolving one needs a product decision or the intent is unclear.
-- On the host with `services.luvusDeliver` (homelab), autodeliver
-  (`tools/autodeliver.nu`, `dotfiles.autodeliver`) delivers jj changes that
-  opt in: every two minutes its timer fetches, and a change pushed with
-  `jj git push --change` whose description ends with the trailer
-  `Deliver: auto` is delivered with `luvus-deliver --rev` once it has stayed
-  at one commit for ten minutes, oldest first, one at a time. So an agent
-  finishing a jj change describes it with that trailer, pushes it, and
-  leaves the rest to homelab; a change pushed only for review lacks the
-  trailer and is never delivered. It tracks the change's bookmark first, so
-  `luvus-deliver` may rebase it. It never retries a change whose delivery
-  failed until the change moves or `autodeliver retry` forgets the failure,
-  but delivers newer changes past it; it never resolves a conflict, and sends a
-  desktop notification on each delivery or failure; homelab's canary timer
-  deploys the result. `autodeliver pause` and `resume` stop and restart it,
-  `autodeliver status` shows what it will do next, and `autodeliver log` the
-  actions it took. Each delivery's output is under
-  `~/.local/state/autodeliver/logs/`; follow one with `watch-job LOG`. It
-  switches no workstation: asus takes a delivery at its next
-  `system-switch --with-home`, run when the user asks or after a delivery
-  an agent on asus made.
+  standing path, so a finished change needs no request to deliver it. A
+  session working with the user runs `luvus-deliver --repo WORKSPACE --rev REV`,
+  which adds the trailer, pushes the change, submits it to the queue
+  (over ssh from asus), and waits, reporting the queue and the gate, until
+  `main` holds it; then it moves an empty working copy onto `trunk()`,
+  abandons the stack's old commits there, and prints what each host needs.
+  Run it as a `job-log` job, which runs in a Rex terminal and survives a
+  harness restart as long as its closure names no session variable
+  (`job-log LOG --cwd DIR { luvus-deliver --repo DIR --rev REV }`; the
+  result's `mode` is `rex`), then apply the result as "Applying
+  configuration" describes (`system-switch asus --with-home` on asus). An
+  agent nobody waits on, such as `luvus-issue`'s, or a change the user asks
+  to queue, adds the trailer and pushes it with `jj git push --change REV`
+  instead, or runs `luvus-deliver --rev REV --no-wait`. Related changes go
+  out as one stack. A failed gate or mitigation fails the train and names
+  what to fix; fix it in the change and deliver again. A gate that ends
+  "step context canceled" was cut short (the spindle restarted), not
+  failed: `autodeliver retry` on homelab, or deliver again. Resolve
+  conflicts automatically when the intended result is clear; preserve the
+  changes from both sides, rerun the relevant checks, and deliver again.
+  Ask only when resolving one needs a product decision or the intent is
+  unclear.
 - A user request to publish or deliver authorizes the whole path: gate,
   `luvus-deliver`, and the switch "Applying configuration" describes.
   A high-risk delivery never waits for the owner. It changes `secrets/`,
@@ -392,12 +388,13 @@ spindle's `gate` workflow builds.
   `~/.local/state/luvus-deliver/risk.jsonl` for review after landing, and a
   high-risk landing sends a desktop notification. A failed gate,
   mitigation, or unresolved conflict stops delivery and is reported.
-- Once `main` moves, `luvus-deliver` runs `honeycomb prune --yes` itself: it
-  deletes every branch `main` holds with its worktree and jj workspace and
-  removes worktrees left on no branch at a delivered commit. It keeps one
-  with uncommitted work or that a live agent uses, and says which it kept;
-  a delivery started inside the topic's own workspace leaves it, so remove
-  that one by hand. `honeycomb prune` lists what is left at any time.
+- Once `main` moves, the queue's `luvus-deliver land` runs
+  `honeycomb prune --yes` in homelab's checkout. On the host the change was
+  made on, forget the delivered workspace yourself once nothing runs in it
+  (`jj workspace forget NAME`, then delete its directory); `honeycomb prune`
+  lists what is left at any time and removes branches `main` holds with
+  their worktrees, keeping one with uncommitted work or that a live agent
+  uses.
   `honeycomb comb` also counts stray changes: jj changes off `main` that no
   bookmark or workspace leads to, such as a commit made in the shared
   checkout. Give each a topic or abandon it; never leave one. Then offer to archive the session
@@ -405,7 +402,8 @@ spindle's `gate` workflow builds.
   wrap-up's `archive` action as the first button; elsewhere, say in one line
   that the session can be archived. Archive only on the user's click or yes.
 - The Tangled knot on homelab (`origin`, `docs/delivery/tangled.md`) hosts
-  `main` and the `push-*` bookmarks of changes being gated; its repository
+  `main`, the `push-*` bookmarks of changes in the queue or up for review,
+  and the `gate/*` ref of the train being gated; its repository
   is `schlich.tngl.sh/dotfiles` on tangled.org, and
   `hosts/homelab/tangled.nix` names its URLs and DIDs. Open a pull request
   on tangled.org from a pushed change when the user wants review, but

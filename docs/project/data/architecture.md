@@ -45,4 +45,6 @@ form](https://github.com/schlich/jj-graph/blob/main/crates/jj-shape/docs/archite
 
 [jj delivery](architecture/jj-delivery.md)
 
+[Delivery queue](architecture/delivery-queue.md)
+
 [Workaround watch](architecture/workaround-watch.md)

@@ -1,37 +1,48 @@
-# autodeliver: deliver jj changes that opt in, from the host that delivers.
+# autodeliver: the delivery queue, on the one host that delivers.
 #
-# A change is ready when it is pushed to the knot as a push-* bookmark
-# (`jj git push --change`) and its description has the trailer
-# `Deliver: auto`. Each pass, which the autodeliver timer runs every few
-# minutes, fetches, picks the oldest ready head that trunk() does not hold,
-# and once it has stayed at the same commit for QUIET records it as `next`
-# and starts DELIVER_UNIT. That unit runs `autodeliver deliver`, which runs
-# `luvus-deliver --rev` for it: the risk verdict, its mitigations, a rebase
-# onto trunk() when needed, the spindle's gate, and the move of main.
+# Every delivery to main goes through here. A change is in the queue when it
+# is pushed to the knot as a push-* bookmark (`jj git push --change`) and its
+# description has the trailer `Deliver: auto`. `luvus-deliver --rev` puts a
+# change in the queue that way, tells the queue with `autodeliver submit`,
+# and waits until main holds it; an agent nobody waits on just pushes.
 #
-# One delivery runs at a time, as systemd never runs a unit twice at once. A
-# change whose delivery failed waits until it moves; the failure is kept by
-# the commit its bookmark names afterwards, which a rebase may have moved.
-# Newer ready changes are delivered past it meanwhile, so one failure never
-# stalls the rest; `autodeliver retry` forgets the failure to try it again.
+# Each pass, which the timer runs every few minutes and `submit` runs at once,
+# fetches and lists the queued changes. A change is ready once it has stayed
+# at one commit for QUIET, or at once when it was submitted. The ready
+# changes, oldest first, become one train, and DELIVER_UNIT delivers it:
+# `autodeliver deliver` stacks each change on the one before it, starting
+# from trunk(), in the delivery checkout, and runs `luvus-deliver land` for
+# the top: the risk verdict and mitigations, the spindle's gate on that one
+# commit, and the move of main. So one gate judges every change in the
+# train, each gate judges exactly what main becomes, and no two deliveries
+# race for main.
 #
-# Before delivering, the change's push-* bookmark is tracked in the
-# delivery checkout. jj counts an untracked remote bookmark's commits as
-# immutable, so luvus-deliver could not rebase a change that trunk() has
-# moved past.
-# It never resolves a conflict, pushes main itself, or switches a host: the
-# canary's own timer deploys what lands. Every action goes to events.jsonl
-# in its state directory (`autodeliver log`), and each delivery's output to
-# logs/, which `watch-job LOG` follows.
+# A change that conflicts with the ones ahead of it, is undescribed, or sits
+# on another branch's commits is left out of the train and marked failed. A
+# train of several that fails is not blamed on any one change: the next
+# trains carry one change each until one passes, which finds the cause. A
+# single change that fails is marked failed. A failed change waits until its
+# author pushes it again (its bookmark moves); `autodeliver retry` forgets the
+# failure sooner. Changes behind a failure still go.
+#
+# The rebases happen in the delivery checkout only: each change's push-*
+# bookmark is tracked, so jj does not count its commits immutable, and a
+# failed train is undone with `jj op restore`, so the next pass starts from
+# what the knot holds. Change IDs are kept, so an author sees their change in
+# main under its own ID. It never resolves a conflict, pushes main itself, or
+# switches a host: the canary's own timer deploys what lands. Every action
+# goes to events.jsonl in its state directory (`autodeliver log`), and each
+# train's output to logs/, which `watch-job LOG` follows.
 #
 # Usage:
 #   autodeliver once                 one pass now (what the timer runs)
+#   autodeliver submit CHANGE        deliver CHANGE without waiting for QUIET
 #   autodeliver deliver [--force]    what DELIVER_UNIT runs
-#   autodeliver pause | resume | status
-#   autodeliver retry                forget the last failure, to try it again
+#   autodeliver pause | resume
+#   autodeliver status [--json]      the queue, the train, and the failures
+#   autodeliver retry [CHANGE]       forget failures, to try them again
 #   autodeliver log [--last N]       the actions it took
-#   autodeliver plan-ready CHANGES.json   the change it would pick
-#   autodeliver plan-deliver STATE.json   the delivery decision
+#   autodeliver plan-train STATE.json   the decision a pass would make
 
 # Substituted at build time; unsubstituted, as in the tests, from PATH.
 const JJ = '@jj@'
@@ -39,53 +50,53 @@ const DELIVER = '@deliver@'
 const NOTIFY_SEND = '@notifySend@'
 const FLOCK = '@flock@'
 const SYSTEMCTL = '@systemctl@'
+const GIT = '@git@'
 # Configuration, substituted at build time.
 const REPO = '@repo@'
 const DELIVER_UNIT = '@deliverUnit@'
+const PASS_UNIT = '@passUnit@'
 const QUIET = '@quiet@'
 const SELF = path self
 
 # ── Pure: the tests run these against fixtures ───────────────────────────
 
-# Whether to deliver `head` now, from a record of:
-#   head                the commit of the change to deliver, or null
-#   main                main's commit
-#   seen                { sha, since }: when head was first seen at sha
-#   failed              the commit whose delivery last failed, or null
-#   running             whether a delivery is running now
-#   now, quiet          a datetime and how long head must stay put
-# It returns the action (idle, wait, busy, stalled, deliver), why, and the
-# `seen` to keep for the next pass.
-export def deliver-plan [s: record]: nothing -> record {
+# What a pass does, from a record of:
+#   ready      the queued changes: change, sha, bookmark, committed (seconds)
+#   seen       change -> { sha, since }: when each was first seen at its sha
+#   failed     [{ change, sha }]: deliveries that failed, by the commit
+#   expedite   [change]: changes submitted to go without waiting for quiet
+#   limit      the most changes a train may carry, or null for all
+#   running    whether a train is being delivered now
+#   now, quiet a datetime and how long a change must stay put
+# It returns the action (idle, busy, wait, deliver), why, the `seen` to keep,
+# and the train's members, oldest first.
+export def train-plan [s: record]: nothing -> record {
   let now = ($s.now | into datetime)
   let quiet = ($s.quiet | into duration)
-  let seen = if $s.seen?.sha? == $s.head and $s.head != null {
-    { sha: $s.seen.sha, since: ($s.seen.since | into datetime) }
-  } else {
-    { sha: $s.head, since: $now }
+  let failed = ($s.failed? | default [] | get -o sha | default [])
+  let expedite = ($s.expedite? | default [])
+  let candidates = ($s.ready? | default [] | where {|c| $c.sha not-in $failed } | sort-by committed change)
+  let stalled = ($s.ready? | default [] | where {|c| $c.sha in $failed } | length)
+  let seen = ($candidates | reduce --fold {} {|c, acc|
+    let old = ($s.seen? | default {} | get -o $c.change)
+    let since = if $old != null and $old.sha? == $c.sha { $old.since | into datetime } else { $now }
+    $acc | insert $c.change { sha: $c.sha, since: $since }
+  })
+  let out = {|action: string, why: string, members: list| { action: $action, why: $why, seen: $seen, members: $members } }
+  if ($candidates | is-empty) {
+    let why = if $stalled > 0 { $"no change is ready; ($stalled) failed and wait to move" } else { 'no change is ready' }
+    return (do $out idle $why [])
   }
-  let out = {|action: string, why: string| { action: $action, why: $why, seen: $seen } }
-  if $s.head == null { return (do $out idle 'no change is ready') }
-  if $s.head == $s.main { return (do $out idle 'main is current') }
-  if $s.running { return (do $out busy 'a delivery is running') }
-  if $s.failed? == $s.head {
-    return (do $out stalled $"delivering ($s.head | str substring 0..11) failed; waiting for it to move")
+  if $s.running { return (do $out busy 'a train is being delivered' []) }
+  let expedited = {|c| $expedite | any {|e| $c.change | str starts-with $e } }
+  let ready = ($candidates | where {|c| (do $expedited $c) or ($now - ($seen | get $c.change | get since)) >= $quiet })
+  if ($ready | is-empty) {
+    let soonest = ($candidates | each {|c| $quiet - ($now - ($seen | get $c.change | get since)) } | math min)
+    return (do $out wait $"settling: ($soonest | format duration min | str replace --regex '\.\d+' '') to go" [])
   }
-  let settled = $now - $seen.since
-  if $settled < $quiet {
-    return (do $out wait $"settling: ($quiet - $settled | format duration min | str replace --regex '\.\d+' '') to go")
-  }
-  do $out deliver $"($s.head | str substring 0..11) has been quiet for ($settled | format duration min | str replace --regex '\.\d+' '')"
-}
-
-# The change to deliver among `changes`, each a record of change, sha,
-# bookmark, and committed (Unix seconds): the oldest, so a change is not
-# starved by newer ones, leaving out the commit `skip` names (the last
-# failed delivery), so a failure does not hold back the rest; null when
-# there is none.
-export def pick-ready [changes: list<any>, --skip: any]: nothing -> any {
-  let left = ($changes | where {|c| $skip == null or $c.sha != $skip })
-  if ($left | is-empty) { null } else { $left | sort-by committed change | first }
+  let members = if $s.limit? == null { $ready } else { $ready | first $s.limit }
+  let names = ($members | each {|m| $m.change | str substring 0..7 } | str join ', ')
+  do $out deliver $"a train of ($members | length): ($names)" $members
 }
 
 # ── State ────────────────────────────────────────────────────────────────
@@ -95,9 +106,9 @@ def configured [v: string]: nothing -> any {
   if ($v | str starts-with '@') or ($v | str trim) == '' { null } else { $v }
 }
 
-# The repository, delivery unit, and quiet period: AUTODELIVER_REPO,
-# AUTODELIVER_UNIT, and AUTODELIVER_QUIET override what the build set, as
-# the tests do.
+# The repository, units, and quiet period: AUTODELIVER_REPO,
+# AUTODELIVER_UNIT, AUTODELIVER_PASS_UNIT, and AUTODELIVER_QUIET override
+# what the build set, as the tests do.
 def setting [name: string, v: string]: nothing -> any {
   $env | get -o $"AUTODELIVER_($name)" | default (configured $v)
 }
@@ -126,7 +137,7 @@ def record-event [action: string, fields: record = {}] {
 }
 
 # Report a phase to PST_FILE, as osc7501.nu's `pst report` would, so
-# `watch-job LOG` follows a delivery.
+# `watch-job LOG` follows a train.
 def report [state: string, id: string, msg: string = ''] {
   if ($env.PST_FILE? | is-empty) { return }
   try {
@@ -135,7 +146,17 @@ def report [state: string, id: string, msg: string = ''] {
 }
 
 def state-file [] { state-dir | path join state.nuon }
-def read-state [] { try { open (state-file) } catch { {} } }
+
+# The state, with what an older autodeliver wrote brought up to date: one
+# failed record became a list, and `seen` is kept per change.
+def read-state [] {
+  let s = (try { open (state-file) } catch { {} })
+  let failed = ($s.failed? | default [])
+  let failed = if ($failed | describe | str starts-with 'record') { [$failed] } else { $failed }
+  let seen = ($s.seen? | default {})
+  let seen = if ($seen | columns | any {|c| $c in [sha since] }) { {} } else { $seen }
+  $s | upsert failed $failed | upsert seen $seen | upsert expedite ($s.expedite? | default [])
+}
 def save-state [s: record] { $s | to nuon | save --force (state-file) }
 
 def notify [summary: string, body: string, --urgency: string = 'normal'] {
@@ -163,11 +184,20 @@ def --wrapped jj-quiet [repo: string, ...args: string] {
   ^(tool $JJ jj) -R $repo --ignore-working-copy ...$args | complete
 }
 
-def main-commit [repo: string] {
-  jj-quiet $repo log --no-graph -r 'trunk()' -T commit_id | get stdout | str trim
+# jj-quiet, stopping with jj's error when it fails.
+def --wrapped jj-ok [repo: string, ...args: string] {
+  let r = (jj-quiet $repo ...$args)
+  if $r.exit_code != 0 { error make --unspanned { msg: $"jj ($args | str join ' ') failed: ($r.stderr | str trim)" } }
+  $r.stdout
 }
 
-# The ready changes on the knot: heads among the push-* bookmarks whose
+def jj-lines [repo: string, revset: string, template: string] {
+  jj-ok $repo log --no-graph -r $revset -T $"($template) ++ \"\\n\"" | lines | where $it != ''
+}
+
+def current-op [repo: string] { jj-ok $repo op log --no-graph -n 1 -T 'id.short(32)' | str trim }
+
+# The queued changes on the knot: heads among the push-* bookmarks whose
 # description says `Deliver: auto`, that trunk() does not hold yet.
 def ready-changes [repo: string] {
   if not ($repo | path join .jj | path exists) {
@@ -186,72 +216,154 @@ def ready-changes [repo: string] {
   $r.stdout | lines | where $it != '' | parse "{change}\t{sha}\t{bookmark}\t{committed}" | update committed { into int }
 }
 
+# Delete `refs` on the knot, those it has; a failure only says so.
+def delete-remote-refs [repo: string, refs: list<string>] {
+  for ref in $refs {
+    let there = (^(tool $GIT git) -C $repo ls-remote origin $"refs/heads/($ref)" | complete | get stdout | str trim)
+    if $there == '' { continue }
+    let r = (^(tool $GIT git) -C $repo push --quiet origin $":refs/heads/($ref)" | complete)
+    if $r.exit_code != 0 { log $"could not delete ($ref) on the knot: ($r.stderr | str trim)" }
+  }
+}
+
+# ── The train ────────────────────────────────────────────────────────────
+
+# Stack each of `members` on the one before it, starting from trunk(), in the
+# delivery checkout. Returns the members that made it, in order, and those
+# left out with why.
+def build-train [repo: string, members: list<any>] {
+  # Tracked, a push-* bookmark is not immutable and follows its rebase.
+  for m in $members {
+    jj-quiet $repo bookmark track $"($m.bookmark)@origin" | ignore
+  }
+  let others = '(bookmarks() | remote_bookmarks(remote=exact:"origin")) ~ (bookmarks(glob:"push-*") | remote_bookmarks(glob:"push-*") | bookmarks(glob:"gate/*") | remote_bookmarks(glob:"gate/*"))'
+  mut base = 'trunk()'
+  mut included = []
+  mut left_out = []
+  for m in $members {
+    let mark = (current-op $repo)
+    let stack = $"\(trunk\(\)..($m.bookmark)\) ~ ::\(($base)\)"
+    let why = (try {
+      let held = (jj-lines $repo $"\(($stack)\) & ::\(($others)\)" 'change_id.short()')
+      if ($held | is-not-empty) { error make --unspanned { msg: $"other branches hold ($held | str join ', ') beneath it" } }
+      let undescribed = (jj-lines $repo $"\(($stack)\) & description\(exact:\"\"\)" 'change_id.short()')
+      if ($undescribed | is-not-empty) { error make --unspanned { msg: $"($undescribed | str join ', ') has no description" } }
+      # Already on what goes before it: nothing to move.
+      if (jj-lines $repo $"\(($base)\) & ::($m.bookmark)" 'commit_id' | is-empty) {
+        jj-ok $repo rebase -s $"roots\(($stack)\)" -d $base | ignore
+      }
+      let conflicted = (jj-lines $repo $"\(($base)..($m.bookmark)\) & conflicts\(\)" 'change_id.short()')
+      if ($conflicted | is-not-empty) {
+        jj-ok $repo op restore $mark | ignore
+        let ahead = if ($included | is-empty) { 'main' } else { $"main and ($included | each {|i| $i.change | str substring 0..7 } | str join ', ')" }
+        error make --unspanned { msg: $"it conflicts with ($ahead) in ($conflicted | str join ', ')" }
+      }
+      null
+    } catch {|err| $err.msg })
+    if $why == null {
+      $included = ($included | append $m)
+      $base = $m.bookmark
+    } else {
+      $left_out = ($left_out | append { member: $m, why: $why })
+    }
+  }
+  { included: $included, left_out: $left_out }
+}
+
+# Remember a failed delivery of `member`, by the commit the knot names for
+# it, so it waits until its author pushes it again.
+def fail-member [member: record, why: string, logfile: string] {
+  let s = (read-state)
+  let failed = ($s.failed | where change != $member.change | append { change: $member.change, sha: $member.sha, at: (date now | format date '%+'), error: $why })
+  save-state ($s | upsert failed $failed | upsert expedite ($s.expedite | where {|e| not ($member.change | str starts-with $e) }))
+  record-event deliver-failed { change: $member.change, head: $member.sha, log: $logfile, error: $why }
+  notify --urgency critical $"Delivery of ($member.change | str substring 0..7) failed" $"($why). It waits until it is pushed again; `autodeliver retry` tries it sooner. Log: ($logfile)"
+}
+
+# Deliver the train the last pass picked.
+def --env deliver-train [repo: string, members: list<any>] {
+  let names = ($members | each {|m| $m.change | str substring 0..7 } | str join '-')
+  let logs = (state-dir | path join logs)
+  mkdir $logs
+  let logfile = ($logs | path join $"train-(date now | format date '%Y%m%dT%H%M%S')-($names | str substring 0..40).log")
+  $env.PST_FILE = $"($logfile).status.jsonl"
+  record-event train-started { changes: ($members | get change), heads: ($members | get sha), log: $logfile }
+  log $"stacking ($members | length) changes; log: ($logfile)"
+  report working train $"stacking ($members | length) changes"
+  let start = (current-op $repo)
+  let built = (build-train $repo $members)
+  for out in $built.left_out {
+    $"left out ($out.member.change | str substring 0..7): ($out.why)\n" | save --append $logfile
+    fail-member $out.member $out.why $logfile
+  }
+  if ($built.included | is-empty) {
+    report failed train 'no change could be stacked'
+    { exit_code: 1, changes: ($members | get change), error: 'no change could be stacked' } | to nuon | save --force $"($logfile).done.nuon"
+    return
+  }
+  let top = ($built.included | last)
+  let top_sha = (jj-lines $repo $top.bookmark 'commit_id' | first)
+  save-state (read-state | upsert train { changes: ($built.included | get change), top: $top_sha, log: $logfile, started: (date now | format date '%+') })
+  report working deliver $"luvus-deliver land ($top_sha | str substring 0..11), ($built.included | length) changes"
+  let r = (try { ^(tool $DELIVER luvus-deliver) land --repo $repo --rev $top_sha o+e>| tee { save --append $logfile } | complete } catch {|e| { exit_code: 1, stdout: $e.msg } })
+  print $r.stdout
+  let why = if $r.exit_code == 0 { null } else { $r.stdout | str trim | lines | last 3 | str join ' ' }
+  { exit_code: $r.exit_code, changes: ($built.included | get change), head: $top_sha, error: $why } | to nuon | save --force $"($logfile).done.nuon"
+  let delivered = ($built.included | get change)
+  if $r.exit_code == 0 {
+    # luvus-deliver drops the top's refs; the others' push-* go too.
+    delete-remote-refs $repo ($built.included | get bookmark)
+    jj-quiet $repo git fetch --remote origin | ignore
+    let s = (read-state)
+    save-state ($s | upsert train null | upsert limit null | upsert expedite ($s.expedite | where {|e| not ($delivered | any {|c| $c | str starts-with $e }) }))
+    report done deliver
+    record-event delivered { changes: $delivered, head: $top_sha, log: $logfile }
+    notify $"Delivered ($delivered | length) change(if ($delivered | length) == 1 { '' } else { 's' }) to main" $"($delivered | each {|c| $c | str substring 0..7 } | str join ', '). The canary deploys it next. Log: ($logfile)"
+    return
+  }
+  # Undo the train's rebases, and drop the gate ref luvus-deliver pushed, so
+  # the next pass starts from what the knot holds.
+  jj-quiet $repo op restore $start | ignore
+  delete-remote-refs $repo [$"gate/($top.change | str substring 0..11)"]
+  report failed deliver $why
+  if ($built.included | length) > 1 {
+    save-state (read-state | upsert train null | upsert limit 1)
+    record-event train-failed { changes: $delivered, head: $top_sha, log: $logfile, error: $why }
+    notify --urgency critical $"A train of ($delivered | length) changes failed" $"($why) The next trains carry one change each until one passes. Log: ($logfile)"
+  } else {
+    save-state (read-state | upsert train null | upsert limit null)
+    fail-member $top $why $logfile
+  }
+  exit 1
+}
+
 # ── Actions ──────────────────────────────────────────────────────────────
 
-# One pass: pick the oldest ready change, and start DELIVER_UNIT for it once
-# it has been quiet. Returns the decision.
+# One pass: find the ready changes, and start DELIVER_UNIT for them as one
+# train. Returns the decision.
 def pass [] {
   let repo = (repo)
   let state = (read-state)
-  let target = (pick-ready (ready-changes $repo) --skip $state.failed?.sha?)
-  let d = (deliver-plan {
-    head: $target.sha?, main: (main-commit $repo), seen: $state.seen?, failed: $state.failed?.sha?
-    running: (delivery-running), now: (date now), quiet: (setting QUIET $QUIET | default '10min')
+  let d = (train-plan {
+    ready: (ready-changes $repo), seen: $state.seen, failed: $state.failed, expedite: $state.expedite
+    limit: ($state.limit? | default null), running: (delivery-running), now: (date now)
+    quiet: (setting QUIET $QUIET | default '10min')
   })
-  let d = if $target == null { $d } else { $d | update why {|r| $"($target.change | str substring 0..7): ($r.why)" } }
   save-state ($state | upsert seen $d.seen)
   if $d.action != 'deliver' { return $d }
   if (is-paused) { return ($d | update action paused) }
-  save-state (read-state | upsert next $target)
+  save-state (read-state | upsert next $d.members)
   let unit = (setting UNIT $DELIVER_UNIT)
   let r = (^(tool $SYSTEMCTL systemctl) --user start --no-block $unit | complete)
-  record-event deliver-triggered { change: $target.change, head: $target.sha, why: $d.why, ok: ($r.exit_code == 0), detail: ($r.stderr | str trim) }
+  record-event deliver-triggered { changes: ($d.members | get change), heads: ($d.members | get sha), why: $d.why, ok: ($r.exit_code == 0), detail: ($r.stderr | str trim) }
   if $r.exit_code != 0 { log $"could not start ($unit): ($r.stderr | str trim)" }
   $d | update action delivering
-}
-
-# Deliver the change `next` names with `luvus-deliver --rev`.
-def --env deliver-change [repo: string, next: record] {
-  let short = ($next.change | str substring 0..7)
-  let logs = (state-dir | path join logs)
-  mkdir $logs
-  let logfile = ($logs | path join $"deliver-(date now | format date '%Y%m%dT%H%M%S')-($short).log")
-  $env.PST_FILE = $"($logfile).status.jsonl"
-  record-event deliver-started { change: $next.change, head: $next.sha, log: $logfile }
-  log $"delivering ($short) at ($next.sha | str substring 0..11); log: ($logfile)"
-  report working deliver $"luvus-deliver --rev ($short)"
-  # Track the bookmark, so its commits are not immutable and luvus-deliver
-  # can rebase them onto trunk(). Tracking an already tracked bookmark only
-  # warns.
-  let tracked = (jj-quiet $repo bookmark track $"($next.bookmark)@origin")
-  if $tracked.exit_code != 0 {
-    $"autodeliver: could not track ($next.bookmark)@origin: ($tracked.stderr | str trim)\n" | save --append $logfile
-  }
-  let r = (try { ^(tool $DELIVER luvus-deliver) --repo $repo --rev $next.change o+e>| tee { save --append $logfile } | complete } catch {|e| { exit_code: 1, stdout: $e.msg } })
-  print $r.stdout
-  let why = if $r.exit_code == 0 { null } else { $r.stdout | str trim | lines | last 3 | str join ' ' }
-  { exit_code: $r.exit_code, change: $next.change, head: $next.sha, error: $why } | to nuon | save --force $"($logfile).done.nuon"
-  if $r.exit_code == 0 {
-    report done deliver
-    save-state (read-state | upsert failed null)
-    record-event delivered { change: $next.change, head: $next.sha, log: $logfile }
-    notify $"Delivered ($short) to main" $"The canary deploys it next. Log: ($logfile)"
-    return
-  }
-  report failed deliver $why
-  jj-quiet $repo git fetch --remote origin | ignore
-  let moved = (jj-quiet $repo log --no-graph -r $"present\(($next.bookmark)@origin\)" -T commit_id | get stdout | str trim)
-  let sha = if ($moved | is-empty) { $next.sha } else { $moved }
-  save-state (read-state | upsert failed { sha: $sha, change: $next.change, at: (date now | format date '%+'), error: $why })
-  record-event deliver-failed { change: $next.change, head: $sha, log: $logfile, error: $why }
-  notify --urgency critical $"Delivery of ($short) failed" $"($why) autodeliver waits for the change to move before trying again. Log: ($logfile)"
-  exit 1
 }
 
 # ── Commands ─────────────────────────────────────────────────────────────
 
 def main [] {
-  print 'usage: autodeliver once|deliver|pause|resume|retry|status|log|plan-ready|plan-deliver (see the header of this script)'
+  print 'usage: autodeliver once|submit|deliver|pause|resume|retry|status|log|plan-train (see the header of this script)'
 }
 
 # One pass now, under the lock so two never overlap.
@@ -264,7 +376,21 @@ def "main once" [--locked] {
   log $"($d.action): ($d.why)"
 }
 
-# Deliver the change the last pass picked: what DELIVER_UNIT runs.
+# Deliver CHANGE (a change ID, or a prefix of one) without waiting for it to
+# stay put for the quiet period, then run a pass. luvus-deliver --rev runs
+# this once it has pushed the change.
+def "main submit" [change: string] {
+  let s = (read-state)
+  let failed = ($s.failed | where {|f| $f.change | str starts-with $change })
+  save-state ($s | upsert expedite ($s.expedite | append $change | uniq) | upsert failed ($s.failed | where {|f| not ($f.change | str starts-with $change) }))
+  record-event submitted { change: $change, forgot_failure: ($failed | is-not-empty) }
+  let unit = (setting PASS_UNIT $PASS_UNIT)
+  let started = if $unit == null { false } else { (^(tool $SYSTEMCTL systemctl) --user start --no-block $unit | complete).exit_code == 0 }
+  if not $started { main once }
+  log $"submitted ($change | str substring 0..7)"
+}
+
+# Deliver the train the last pass picked: what DELIVER_UNIT runs.
 def "main deliver" [
   --force # deliver even while paused
 ] {
@@ -273,30 +399,36 @@ def "main deliver" [
     record-event deliver-skipped { why: paused }
     return
   }
-  let next = (read-state | get -o next)
-  if $next == null {
+  let next = (read-state | get -o next | default [])
+  if ($next | is-empty) {
     log 'nothing picked to deliver'
     return
   }
-  save-state (read-state | upsert next null)
-  deliver-change (repo) $next
+  save-state (read-state | upsert next [])
+  deliver-train (repo) $next
 }
 
 def "main pause" [] { touch (paused-file); log 'paused' }
-
-# Forget the last failed delivery, so its change is picked again as it is.
-def "main retry" [] {
-  let failed = (read-state | get -o failed)
-  if $failed == null { log 'no failed delivery to retry'; return }
-  save-state (read-state | upsert failed null)
-  record-event retry { change: $failed.change?, head: $failed.sha? }
-  log $"forgot the failed delivery of ($failed.change? | default '' | str substring 0..7); the next pass may pick it again"
-}
 def "main resume" [] { rm --force (paused-file); log 'resumed' }
 
-# The state the next pass starts from.
-def "main status" [] {
-  { paused: (is-paused), running: (delivery-running), repository: (setting REPO $REPO) } | merge (read-state)
+# Forget failed deliveries, all of them or those of CHANGE (a prefix), so
+# their changes are picked again as they are.
+def "main retry" [change?: string] {
+  let s = (read-state)
+  let forget = ($s.failed | where {|f| $change == null or ($f.change | str starts-with $change) })
+  if ($forget | is-empty) { log 'no failed delivery to retry'; return }
+  save-state ($s | upsert failed ($s.failed | where {|f| $f not-in $forget }))
+  for f in $forget { record-event retry { change: $f.change, head: $f.sha } }
+  log $"forgot ($forget | length) failed deliver(if ($forget | length) == 1 { 'y' } else { 'ies' }): ($forget | get change | each { str substring 0..7 } | str join ', ')"
+}
+
+# The queue: what the next pass starts from, the train being delivered, and
+# the failures.
+def "main status" [
+  --json # print it as JSON, for luvus-deliver to read over ssh
+] {
+  let s = ({ paused: (is-paused), running: (delivery-running), repository: (setting REPO $REPO) } | merge (read-state))
+  if $json { $s | to json --raw } else { $s }
 }
 
 # The actions it took, newest last.
@@ -306,15 +438,7 @@ def "main log" [--last: int = 20] {
   open --raw $file | lines | where $it != '' | each {|l| try { $l | from json } catch { null } } | compact | last $last
 }
 
-# Print the change pick-ready takes from a JSON list, as JSON.
-def "main plan-ready" [
-  changes: path
-  --skip: string # the commit of the last failed delivery
-] {
-  pick-ready (open $changes) --skip $skip | to json
-}
-
-# Print deliver-plan's decision for the state in a JSON file, as JSON.
-def "main plan-deliver" [state: path] {
-  deliver-plan (open $state) | to json
+# Print train-plan's decision for the state in a JSON file, as JSON.
+def "main plan-train" [state: path] {
+  train-plan (open $state) | to json
 }

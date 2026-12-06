@@ -6,6 +6,12 @@ to the current day's group.
 
 ## 2026-12-06
 
+- **Delivery**: Recorded [Delivery queue](architecture/delivery-queue.md). Every
+  delivery goes through homelab's autodeliver, which stacks the ready changes
+  into one train gated once; `luvus-deliver --rev` submits and waits. The gate
+  runs only on the `gate/*` refs a train pushes and evaluates without restarting
+  (about half the evaluation time); `remote-checks` and `checkmate` run only by
+  hand.
 - **Agents**: The one OpenCode server runs on homelab, as OpenCode's shared
   service, published on the tailnet at `https://homelab.TAILNET:4096` for the
   desktop app on asus (paired with `opencode pair`); the `opencode-server` user

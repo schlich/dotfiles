@@ -1,6 +1,8 @@
-# Delivers jj changes that opt in (a push-* bookmark whose description has
-# the trailer `Deliver: auto`) with luvus-deliver --rev, from the one host
-# that delivers (tools/autodeliver.nu).
+# The delivery queue (tools/autodeliver.nu), on the one host that delivers:
+# every jj change pushed as a push-* bookmark whose description has the
+# trailer `Deliver: auto` (which `luvus-deliver --rev` adds and submits) is
+# stacked with the other ready changes into a train, which is gated once and
+# landed with `luvus-deliver land`.
 {
   config,
   lib,
@@ -11,6 +13,7 @@
 let
   cfg = config.dotfiles.autodeliver;
   runUnit = "autodeliver-run.service";
+  passUnit = "autodeliver.service";
   autodeliver = pkgs.writeNuScriptBin "autodeliver" (
     builtins.replaceStrings
       [
@@ -19,8 +22,10 @@ let
         "@notifySend@"
         "@flock@"
         "@systemctl@"
+        "@git@"
         "@repo@"
         "@deliverUnit@"
+        "@passUnit@"
         "@quiet@"
       ]
       [
@@ -32,8 +37,11 @@ let
         (lib.getExe' pkgs.util-linux "flock")
         # The user manager's own, which the running system provides.
         "systemctl"
+        # The wrapped git, which deletes delivered refs on the knot.
+        (lib.getExe config.programs.git.package)
         cfg.repository
         runUnit
+        passUnit
         cfg.quiet
       ]
       (builtins.readFile ../../../../tools/autodeliver.nu)
@@ -51,9 +59,11 @@ in
 {
   options.dotfiles.autodeliver = {
     enable = lib.mkEnableOption ''
-      delivering jj changes pushed with the `Deliver: auto` trailer to main,
-      with luvus-deliver and its mitigations, once each has stayed put for
-      `quiet`. Enable it on one host per repository'';
+      the delivery queue: jj changes pushed with the `Deliver: auto` trailer
+      go to main in trains, each gated once and landed with luvus-deliver
+      and its mitigations, once each has stayed put for `quiet` or was
+      submitted. Enable it on one host per repository; luvus-deliver --rev
+      elsewhere submits to it over ssh'';
     repository = lib.mkOption {
       type = lib.types.str;
       default = config.dotfiles.paths.dotfiles;
@@ -86,6 +96,8 @@ in
               pkgs.git
               pkgs.jujutsu
               pkgs.nushell
+              # `submit` runs a pass under flock when no pass unit starts.
+              pkgs.util-linux
             ];
           }
           ''
@@ -98,9 +110,9 @@ in
     (lib.mkIf cfg.enable {
       home.packages = [ autodeliver ];
 
-      # A pass every `interval`: fetch, pick the oldest ready change, and
-      # start the delivery unit once it has been quiet. Pause with
-      # `autodeliver pause`.
+      # A pass every `interval`, and at once on `autodeliver submit`: fetch,
+      # gather the ready changes into a train, and start the delivery unit.
+      # Pause with `autodeliver pause`.
       systemd.user.services.autodeliver = {
         Unit.Description = "Look for jj changes ready to deliver";
         Service = {
@@ -118,13 +130,14 @@ in
         Install.WantedBy = [ "timers.target" ];
       };
 
-      # One delivery at a time: systemd never runs a second copy beside a
-      # running one. luvus-deliver waits up to three hours for the spindle's
-      # gate and the canary, so the unit has no start timeout. Its output is
-      # in the journal and in the log each run names under
+      # One train at a time: systemd never runs a second copy beside a
+      # running one, so nothing else moves main while a train is gated.
+      # luvus-deliver waits up to three hours for the spindle's gate and the
+      # canary, so the unit has no start timeout. Its output is in the
+      # journal and in the log each train names under
       # ~/.local/state/autodeliver/logs/.
       systemd.user.services.autodeliver-run = {
-        Unit.Description = "Deliver the jj change autodeliver picked";
+        Unit.Description = "Deliver the train of jj changes autodeliver picked";
         Service = {
           Type = "exec";
           ExecStart = "${exe} deliver";
