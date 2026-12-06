@@ -110,9 +110,11 @@ timeout, the Harmonia cache, and the self-hosted knot address each of those.
 Pull requests ("pulls") and issues live on tangled.org. A pull request is for
 review; it is never merged there, because only `luvus-deliver` moves `main`.
 Its round is checked by `gate.yml` and `checkmate.yml`. `luvus-issue` claims
-open issues labelled `agent-ready` as luvus tasks, reading them from the knot;
-it cannot label, assign, or comment on them, which needs a signed-in
-AT Protocol session, so a delivered task's issue is closed by hand.
+open issues labelled `agent-ready`, reading them from the knot, and starts an
+agent on each in its own jj workspace and Rex session; the agent pushes its
+change with the `Deliver: auto` trailer for the autopilot to deliver. It
+cannot label, assign, or comment on issues, which needs a signed-in
+AT Protocol session, so a delivered issue is closed by hand.
 
 ## Setting it up
 

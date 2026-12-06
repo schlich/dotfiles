@@ -184,25 +184,24 @@ let
       (builtins.readFile ../../../tools/luvus-ship.nu)
   );
 
-  # A Tangled issue of this repository as a luvus task, read from the
-  # repository's records on its knot and worked with jj-graph's workflow
-  # (tools/luvus-issue.nu).
+  # A Tangled issue of this repository worked in its own jj workspace by an
+  # agent in a Rex session, read from the repository's records on its knot
+  # and worked with jj-graph's workflow (tools/luvus-issue.nu).
   tangled = import ../../../hosts/homelab/tangled.nix;
   luvusIssue = pkgs.writeNuScriptBin "luvus-issue" (
     builtins.replaceStrings
       [
-        "@luvus@"
-        "@taskStart@"
-        "@gate@"
+        "@jj@"
+        "@rex@"
         "@agent@"
         "@knot@"
         "@repoDid@"
         "@web@"
       ]
       [
-        (lib.getExe luvus)
-        "${luvusTaskStart}/bin/luvus-task-start"
-        defaultGate
+        (lib.getExe config.programs.jujutsu.package)
+        # Rex's module is imported beside this one; without it, PATH's rex.
+        (if config.programs ? rex then lib.getExe config.programs.rex.package else "rex")
         cfg.issues.agent
         tangled.knot.host
         tangled.repo.did
@@ -352,22 +351,23 @@ in
       type = lib.types.str;
       default = "opencode";
       description = ''
-        The agent luvus-issue starts on an issue, and names in the task's
-        `agent` note for the autopilot. OpenCode carries jj-graph's plugin,
-        whose tools the workflow uses.
+        The agent luvus-issue starts on an issue, in a Rex session in the
+        issue's jj workspace. OpenCode carries jj-graph's plugin, whose tools
+        the workflow uses.
       '';
     };
     sync = {
       enable = lib.mkEnableOption ''
         claiming the open Tangled issues of the dotfiles repository
-        (hosts/homelab/tangled.nix) labelled agent-ready as luvus tasks
-        every `interval` (`luvus-issue sync`), for the autopilot to start.
-        Enable it on one host, beside the autopilot'';
+        (hosts/homelab/tangled.nix) labelled agent-ready every `interval`
+        (`luvus-issue sync`): each gets its own jj workspace and an agent in
+        Rex, and the autopilot delivers what the agent pushes with
+        `Deliver: auto`. Enable it on one host, beside the autopilot'';
       repository = lib.mkOption {
         type = lib.types.str;
         default = config.dotfiles.paths.dotfiles;
         defaultText = lib.literalExpression "config.dotfiles.paths.dotfiles";
-        description = "The checkout whose luvus workspace takes the tasks made from the claimed issues.";
+        description = "The checkout whose repository the claimed issues' jj workspaces are made in.";
       };
       interval = lib.mkOption {
         type = lib.types.str;
@@ -636,20 +636,20 @@ in
       assertions = [
         {
           assertion = cfg.issues.sync.enable -> cfg.autopilot.enable;
-          message = "dotfiles.luvus.issues.sync leaves the tasks it makes to the autopilot; enable dotfiles.luvus.autopilot too.";
+          message = "dotfiles.luvus.issues.sync leaves delivering what its agents push to the autopilot; enable dotfiles.luvus.autopilot too.";
         }
       ];
 
-      # Tangled issues labelled agent-ready become tasks marked for the
-      # autopilot, which starts them with the agent their note names. Each
-      # look claims at most what keeps the board at six open tasks. The
-      # issues are public records read over HTTPS from the knot, so no
-      # login is needed; nothing is written back to Tangled, and a ledger
-      # under $XDG_STATE_HOME/luvus-issue keeps each issue claimed once.
+      # Tangled issues labelled agent-ready each get a jj workspace and an
+      # agent in a Rex session there. Each look claims at most what keeps
+      # six issue workspaces open. The issues are public records read over
+      # HTTPS from the knot, so no login is needed; nothing is written back
+      # to Tangled, and a ledger under $XDG_STATE_HOME/luvus-issue keeps
+      # each issue claimed once.
       systemd.user.services.luvus-issue-sync = lib.mkIf cfg.issues.sync.enable {
         Unit = {
-          Description = "Claim Tangled issues labelled agent-ready as luvus tasks";
-          After = [ "luvus.service" ];
+          Description = "Start agents on Tangled issues labelled agent-ready";
+          After = [ "rex.service" ];
         };
         Service = {
           Type = "oneshot";
@@ -709,7 +709,15 @@ in
       # without a server, luvus-issue's claims and briefing likewise, and
       # luvus-ship parsed.
       dotfiles.tooling.checks.luvus-autopilot =
-        pkgs.runCommand "luvus-autopilot-check" { nativeBuildInputs = [ pkgs.nushell ]; }
+        pkgs.runCommand "luvus-autopilot-check"
+          {
+            # luvus-issue's claim is checked on a throwaway jj repository.
+            nativeBuildInputs = [
+              pkgs.git
+              pkgs.jujutsu
+              pkgs.nushell
+            ];
+          }
           ''
             export HOME="$TMPDIR/home"
             mkdir -p "$HOME"

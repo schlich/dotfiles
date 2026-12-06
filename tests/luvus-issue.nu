@@ -1,5 +1,5 @@
-# luvus-issue's decisions against fixture Tangled records and boards,
-# without a knot or a luvus server.
+# luvus-issue's decisions against fixture Tangled records, without a knot,
+# a jj repository, or a Rex server.
 # Usage: nu luvus-issue.nu <luvus-issue script>
 
 const REPO = 'did:plc:repoxyz'
@@ -33,77 +33,50 @@ def labels-reply [] {
   { records: ($LABEL_DEFS | each {|l| { uri: $"at://($REPO)/org.tangled.label.definition/($l.key)", cid: 'bafylabel', value: { name: $l.name, color: '#0e8a16', createdAt: '2026-12-01T00:00:00Z' } } }) }
 }
 
-def task [id: string, status: string, --notes: list<string> = [], --title: string = ''] {
-  { id: $id, title: (if $title == '' { $"task ($id)" } else { $title }), status: $status, notes: $notes }
+def report [ok: bool, name: string, detail: string = ''] {
+  print $"(if $ok { 'ok  ' } else { 'FAIL' }) ($name)"
+  if not $ok and $detail != '' { print $"     ($detail)" }
+  if $ok { 0 } else { 1 }
 }
 
 def main [script: string] {
   let dir = (mktemp --directory)
   let labels = ($dir | path join labels.json)
   labels-reply | to json | save $labels
-  let full = (1..6 | each {|i| task $"t($i)" queued })
   let cases = [
-    [name tickets tasks claimed expect];
+    [name tickets open claimed expect];
     ["claims the ready issues, oldest first"
-      [(ticket 12) (ticket 10) (ticket 11 --labels [bug])] [] []
+      [(ticket 12) (ticket 10) (ticket 11 --labels [bug])] 0 []
       { claims: [(rk 10) (rk 12)], waiting: [], room: 6 }]
     ["pull requests are not issues"
-      [(ticket 1 --pull) (ticket 2)] [] []
+      [(ticket 1 --pull) (ticket 2)] 0 []
       { claims: [(rk 2)] }]
-    ["skips issues already claimed, assigned, or on the board"
-      [(ticket 1 --labels [ready wip]) (ticket 2 --assignees [did:plc:someone]) (ticket 3) (ticket 4)]
-      [(task t9 running --notes [$"issue (rk 3)"])] []
+    ["skips issues labelled in progress or assigned"
+      [(ticket 1 --labels [ready wip]) (ticket 2 --assignees [did:plc:someone]) (ticket 4)] 0 []
       { claims: [(rk 4)] }]
     ["an issue in the ledger is never claimed again"
-      [(ticket 3) (ticket 4)] [(task t9 merged --notes [$"issue (rk 3)"])] [(rk 3)]
+      [(ticket 3) (ticket 4)] 0 [(rk 3)]
       { claims: [(rk 4)] }]
-    ["an issue whose task merged, not in the ledger, can be claimed again"
-      [(ticket 3)] [(task t9 merged --notes [$"issue (rk 3)"])] []
-      { claims: [(rk 3)] }]
-    ["claims only as many as the board has room for"
-      [(ticket 1) (ticket 2) (ticket 3)] ($full | first 4) []
+    ["claims only as many as open workspaces leave room for"
+      [(ticket 1) (ticket 2) (ticket 3)] 4 []
       { room: 2, claims: [(rk 1) (rk 2)], waiting: [(rk 3)] }]
-    ["a full board claims nothing"
-      [(ticket 1)] $full []
+    ["six open workspaces claim nothing"
+      [(ticket 1)] 6 []
       { room: 0, claims: [], waiting: [(rk 1)] }]
-    ["merged tasks leave room"
-      [(ticket 1)] ($full | each {|t| $t | update status merged }) []
-      { room: 6, claims: [(rk 1)] }]
     ["closed and completed issues are never claimed"
-      [(ticket 1 --state closed) (ticket 2 --state completed)] [] []
+      [(ticket 1 --state closed) (ticket 2 --state completed)] 0 []
       { claims: [] }]
-    # On 2026-12-05 the nixpkgs-watch timer had queued t108 for the work
-    # issue #254 asked for.
-    ["an issue queued work already covers is listed, not claimed"
-      [(ticket 54 --title 'Drop the local nushell build: nixpkgs ships nushell 0.117.0') (ticket 55 --title 'Local flake evaluation fails unpacking the nix-effects .zip input')]
-      [(task t108 queued --title "nushell: use nixpkgs' 0.117.0, drop the overlay")] []
-      { claims: [(rk 55)], overlapping: [{ issue: (rk 54), tasks: [t108] }] }]
-    ["a title sharing one word is no overlap"
-      [(ticket 7 --title 'nushell: completions are slow')]
-      [(task t1 queued --title 'nushell: drop the overlay')] []
-      { claims: [(rk 7)], overlapping: [] }]
-    ["running tasks and tasks another issue claims are no overlap"
-      [(ticket 8 --title 'Drop the nushell overlay now')]
-      [(task t1 running --title 'nushell: drop the overlay') (task t2 queued --title 'nushell: drop the overlay' --notes [$"issue (rk 3)"])] []
-      { claims: [(rk 8)], overlapping: [] }]
   ]
   mut failures = 0
   for c in ($cases | enumerate) {
     let i = ($dir | path join $"tickets-($c.index).json")
-    let t = ($dir | path join $"tasks-($c.index).json")
     { records: $c.item.tickets, cursor: null } | to json | save $i
-    { result: { tasks: $c.item.tasks } } | to json | save $t
-    let r = (^nu --no-config-file $script plan-sync $i $t --labels $labels --claimed ($c.item.claimed | str join ',') | complete)
+    let r = (^nu --no-config-file $script plan-sync $i --labels $labels --open $c.item.open --claimed ($c.item.claimed | str join ',') | complete)
     let got = (try { $r.stdout | from json } catch { null })
     let bad = if $got == null { ['no decision'] } else {
       $c.item.expect | transpose key want | where {|e| ($got | get $e.key) != $e.want } | each {|e| $"($e.key): want ($e.want | to nuon) got ($got | get $e.key | to nuon)" }
     }
-    let ok = ($r.exit_code == 0 and ($bad | is-empty))
-    print $"(if $ok { 'ok  ' } else { 'FAIL' }) luvus-issue: ($c.item.name)"
-    if not $ok {
-      print $"     ($bad | str join '; ') stderr: ($r.stderr | str trim)"
-      $failures += 1
-    }
+    $failures += (report ($r.exit_code == 0 and ($bad | is-empty)) $"luvus-issue: ($c.item.name)" $"($bad | str join '; ') stderr: ($r.stderr | str trim)")
   }
 
   # The briefing, read from fixture records as `luvus-issue briefing`
@@ -112,42 +85,80 @@ def main [script: string] {
   let tickets = ($dir | path join briefing-tickets.json)
   { records: [(ticket 7 --title 'Fix it' --body 'It is broken.' --labels [bug ready]) (ticket 8 --pull)] } | to json | save $tickets
   let text = (with-env { LUVUS_ISSUE_TICKETS: $tickets, LUVUS_ISSUE_LABELS: $labels } {
-    ^nu --no-config-file $script briefing $"https://tangled.example/alice/proj/issues/(rk 7)" --repo $REPO | complete
+    ^nu --no-config-file $script briefing $"https://tangled.example/alice/proj/issues/(rk 7)" --repo $REPO --workspace /work/issue-x | complete
   })
   let checks = [
     ['names the issue' $"Work Tangled issue (rk 7) of ($REPO): Fix it"]
     ['carries its text' 'It is broken.']
+    ['names its workspace' '/work/issue-x is your own jj workspace']
     ['refers to it in each change' 'Refs: ']
     ['says delivery does not close it' 'Tangled does not close issues']
     ['points at the workflow skill' 'jj-graph-workflow skill']
-    ['ships with luvus-ship' 'luvus-ship --task $LUVUS_TASK_ID']
+    ['ships with the Deliver trailer and a change push' 'Deliver: auto']
+    ['pushes with jj' 'jj git push --change TOP']
     ['keeps its own labels, by name' 'Labels: bug']
   ]
   for check in $checks {
-    let ok = ($text.exit_code == 0 and ($text.stdout | str contains $check.1))
-    print $"(if $ok { 'ok  ' } else { 'FAIL' }) luvus-issue briefing: ($check.0)"
-    if not $ok {
-      print $"     stdout: ($text.stdout | str trim) stderr: ($text.stderr | str trim)"
-      $failures += 1
-    }
+    $failures += (report ($text.exit_code == 0 and ($text.stdout | str contains $check.1)) $"luvus-issue briefing: ($check.0)" $"stdout: ($text.stdout | str trim) stderr: ($text.stderr | str trim)")
   }
-  if ($text.stdout | str contains 'agent-ready') {
-    print 'FAIL luvus-issue briefing: drops the workflow labels'
-    $failures += 1
-  } else {
-    print 'ok   luvus-issue briefing: drops the workflow labels'
-  }
+  $failures += (report (not ($text.stdout | str contains 'agent-ready')) 'luvus-issue briefing: drops the workflow labels')
+  $failures += (report (not ($text.stdout | str contains 'luvus')) 'luvus-issue briefing: mentions no luvus task or tool')
   # A pull request is no issue to brief.
   let pull = (with-env { LUVUS_ISSUE_TICKETS: $tickets, LUVUS_ISSUE_LABELS: $labels } {
     ^nu --no-config-file $script briefing (rk 8) --repo $REPO | complete
   })
-  let ok = ($pull.exit_code != 0)
-  print $"(if $ok { 'ok  ' } else { 'FAIL' }) luvus-issue briefing: a pull request is not an issue"
-  if not $ok { $failures += 1 }
-  # An attached task keeps what it said, after the briefing.
-  let attached = (^nu --no-config-file -c $"use ($script) attached-prompt; attached-prompt 'BRIEF' 'OLD STEPS'" | complete)
-  let ok = ($attached.exit_code == 0 and ($attached.stdout | str trim) == "BRIEF\n\n## Steps already worked out\n\nOLD STEPS")
-  print $"(if $ok { 'ok  ' } else { 'FAIL' }) luvus-issue attach: the briefing goes before the task's own prompt"
-  if not $ok { print $"     stdout: ($attached.stdout | str trim) stderr: ($attached.stderr | str trim)"; $failures += 1 }
+  $failures += (report ($pull.exit_code != 0) 'luvus-issue briefing: a pull request is not an issue')
+
+  # Each agent gets its prompt the way its CLI takes a first message.
+  let command = {|agent: string|
+    ^nu --no-config-file -c $"use ($script) agent-command; agent-command ($agent) 'PROMPT' | to json --raw" | complete | get stdout | str trim
+  }
+  $failures += (report ((do $command opencode) == '["opencode","--prompt","PROMPT"]') 'luvus-issue agent: OpenCode takes --prompt' (do $command opencode))
+  $failures += (report ((do $command claude) == '["claude","PROMPT"]') 'luvus-issue agent: Claude takes the prompt as its argument' (do $command claude))
+  $failures += (report ((do $command codex) == '["codex","PROMPT"]') 'luvus-issue agent: Codex takes the prompt as its argument' (do $command codex))
+  let name = (^nu --no-config-file -c $"use ($script) workspace-name; workspace-name (rk 7)" | complete | get stdout | str trim)
+  $failures += (report ($name == $"issue-(rk 7)") 'luvus-issue: an issue works in the workspace issue-RKEY' $name)
+
+  # Claiming, on a throwaway colocated jj repository with a bare origin and
+  # a Rex stub that logs what it was asked to start: the workspace is made
+  # on trunk() beside the checkout, the claim is recorded, and the agent
+  # starts in a Rex session named after the workspace. A second claim of
+  # the same issue is refused.
+  let origin = ($dir | path join origin.git)
+  let checkout = ($dir | path join repos proj)
+  ^git init --quiet --bare $origin
+  ^git init --quiet -b main $checkout
+  "# proj\n" | save ($checkout | path join README.md)
+  ^git -C $checkout add --all
+  ^git -C $checkout -c user.name=check -c user.email=check@localhost commit --quiet -m base
+  ^git -C $checkout remote add origin $origin
+  ^git -C $checkout push --quiet --set-upstream origin main
+  let base = (^git -C $checkout rev-parse HEAD | str trim)
+  let jj_config = ($dir | path join jj.toml)
+  "[user]\nname = \"check\"\nemail = \"check@localhost\"\n" | save $jj_config
+  let bin = ($dir | path join bin)
+  mkdir $bin
+  let rex_log = ($dir | path join rex.log)
+  ["#!/bin/sh" $"printf '%s\\n' \"$@\" > '($rex_log)'" "echo '{\"session_id\":\"session:stub\"}'"] | str join "\n" | save ($bin | path join rex)
+  ^chmod +x ($bin | path join rex)
+  let claim_env = {
+    PATH: ($env.PATH | each {|p| $p | split row (char esep) } | flatten | prepend $bin)
+    JJ_CONFIG: $jj_config
+    LUVUS_ISSUE_TICKETS: $tickets
+    LUVUS_ISSUE_LABELS: $labels
+    LUVUS_ISSUE_LEDGER: ($dir | path join claimed.jsonl)
+  }
+  with-env $claim_env { do { cd $checkout; ^jj --quiet git init --colocate } | complete | ignore }
+  let claimed = (with-env $claim_env { ^nu --no-config-file $script (rk 7) --repo $REPO --checkout $checkout --agent claude | complete })
+  let ws = ($dir | path join repos .workspaces proj $"issue-(rk 7)")
+  let ws_parent = (with-env $claim_env { ^jj -R $ws --ignore-working-copy log --no-graph -r '@-' -T commit_id | complete | get stdout })
+  let rex_args = (if ($rex_log | path exists) { open --raw $rex_log | lines } else { [] })
+  $failures += (report ($claimed.exit_code == 0 and ($claimed.stdout | str contains 'session:stub')) 'luvus-issue claim: starts the agent in Rex' $"stdout: ($claimed.stdout | str trim) stderr: ($claimed.stderr | str trim)")
+  $failures += (report (($ws | path join .git | path exists) and $ws_parent == $base) 'luvus-issue claim: a colocated jj workspace on trunk(), beside the checkout' $"parent ($ws_parent), base ($base)")
+  $failures += (report (($rex_args | first 7) == [new $"issue-(rk 7)" --cwd $ws --window $"issue-(rk 7)" --json] and ($rex_args | skip 7 | first 2) == ['--' claude]) 'luvus-issue claim: the Rex session is named for the workspace and runs the agent there' ($rex_args | first 8 | to nuon))
+  let ledger = ($dir | path join claimed.jsonl)
+  $failures += (report ((if ($ledger | path exists) { open --raw $ledger | lines | each { from json } | get issue } else { [] }) == [(rk 7)]) 'luvus-issue claim: the ledger records the claim')
+  let again = (with-env $claim_env { ^nu --no-config-file $script (rk 7) --repo $REPO --checkout $checkout --agent claude | complete })
+  $failures += (report ($again.exit_code != 0 and ($again.stderr | str replace --all --regex '\s*\n\s*\|?\s*' ' ' | str contains 'already has the workspace')) 'luvus-issue claim: an issue with a workspace is not claimed twice' ($again.stderr | str trim))
   if $failures > 0 { exit 1 }
 }

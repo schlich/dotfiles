@@ -260,17 +260,21 @@ quality gate and the spindle's `gate` workflow build.
   (`luvus-tID`), with the branch as a bookmark. Work only in the worktree
   your task owns; never make a task's edits in the `~/Nix/dotfiles` main
   checkout, which other sessions share.
-- A Tangled issue becomes a task with `luvus-issue RKEY` (the issue's
-  record key, the last segment of its URL, or the URL itself): it reads the
-  issue from the knot, records the claim in a local ledger, and starts an
-  OpenCode worker whose briefing points at the `jj-graph-workflow` skill.
-  When a queued task already covers the issue, such as one the
-  nixpkgs-watch timer queued, it names that task instead; `--task ID`
-  attaches the issue to it, and `--new` makes a separate task anyway. Label
-  an issue `agent-ready` and the delivering host's `luvus-issue sync`
-  claims it for the autopilot while the board has fewer than six open
-  tasks. Nothing is written back to Tangled: its changes end with
-  `Refs: URL`, and the owner closes the issue once they are delivered.
+- A Tangled issue is worked with `luvus-issue RKEY` (the issue's record
+  key, the last segment of its URL, or the URL itself): it reads the issue
+  from the knot, makes the colocated jj workspace `issue-RKEY` on `trunk()`
+  under `.workspaces/` beside the checkout, records the claim in a local
+  ledger, and starts an OpenCode agent there in a Rex session of the same
+  name (`rex-attach --session issue-RKEY` on that host to watch it), whose
+  briefing points at the
+  `jj-graph-workflow` skill. The agent ships by pushing its top change with
+  the `Deliver: auto` trailer, which homelab's autopilot delivers; no luvus
+  task or branch is involved. Label an issue `agent-ready` and the
+  delivering host's `luvus-issue sync` claims it while fewer than six issue
+  workspaces are open; forget a finished one (`jj workspace forget NAME`,
+  then delete its directory) to make room. Nothing is written back to
+  Tangled: its changes end with `Refs: URL`, and the owner closes the issue
+  once they are delivered.
 - A task's workspace starts on `luvus/integration` when that holds
   `trunk()` (`main@origin`), so it sees the tasks merged before it, and
   otherwise on `trunk()`, as of the last fetch. Before the first edit, run
