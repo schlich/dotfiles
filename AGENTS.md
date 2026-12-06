@@ -374,6 +374,13 @@ quality gate and the spindle's `gate` workflow build.
   timer deploys the result. It never retries a commit whose delivery failed,
   never resolves a conflict, and sends a desktop notification on each
   delivery or failure. `luvus-ship --deliver` starts the delivery at once.
+  When `luvus/integration` has nothing to deliver, the same unit delivers
+  jj changes that opt in: a change pushed with `jj git push --change` whose
+  description ends with the trailer `Deliver: auto` is delivered with
+  `luvus-deliver --rev`, oldest first, once quiet for the same ten minutes.
+  So an agent finishing a jj change describes it with that trailer, pushes
+  it, and leaves the rest to homelab; a change pushed only for review lacks
+  the trailer and is never delivered.
   `luvus-autopilot pause` stops all of it; `luvus-autopilot status` shows
   the backlog of tasks done before it took over, which it leaves alone, and
   `luvus-autopilot log` the actions it took, with the commits before and

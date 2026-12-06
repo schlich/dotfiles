@@ -28,6 +28,14 @@
 # branch when it lacks it, a log, and removing the worktrees of the tasks it
 # delivered. A delivery that fails is not retried until the branch moves.
 #
+# When luvus/integration has nothing to deliver, or is stalled, a pass looks
+# at jj changes instead: a change pushed to the knot as a push-* bookmark
+# (`jj git push --change`) whose description has the trailer
+# `Deliver: auto` is ready. The oldest such head, once quiet for QUIET like
+# the branch, is recorded as `next` and DELIVER_UNIT runs
+# `luvus-deliver --rev` for it, which rebases it onto trunk() when needed.
+# A change whose delivery failed waits until it moves.
+#
 # The autopilot never resolves a conflict, retries a failed gate, pushes main
 # itself, or switches a host: the canary's own timer deploys what lands.
 # Every action is appended to events.jsonl in its state directory
@@ -45,6 +53,7 @@
 #   luvus-autopilot log [--last N]     the actions it took
 #   luvus-autopilot plan TASKS.json [LEASES.json]   the decision, no actions
 #   luvus-autopilot plan-deliver STATE.json         the delivery decision
+#   luvus-autopilot plan-ready CHANGES.json         the jj change it would pick
 
 # Substituted at build time; the plan and the tests never run them.
 const LUVUS = '@luvus@'
@@ -52,6 +61,7 @@ const TASK_START = '@taskStart@'
 const NOTIFY_SEND = '@notifySend@'
 const FLOCK = '@flock@'
 const GIT = '@git@'
+const JJ = '@jj@'
 const SYSTEMCTL = '@systemctl@'
 const DELIVER = '@deliver@'
 # Configuration, substituted at build time; '@…@' left unsubstituted means
@@ -263,6 +273,13 @@ export def deliver-plan [s: record]: nothing -> record {
     return (do $out wait $"settling: ($quiet - $settled | format duration min | str replace --regex '\.\d+' '') to go")
   }
   do $out deliver $"($s.integration | str substring 0..11) has been quiet for ($settled | format duration min | str replace --regex '\.\d+' '')"
+}
+
+# The jj change to deliver among `changes`, each a record of change, sha,
+# bookmark, and committed (Unix seconds): the oldest, so a change is not
+# starved by newer ones; null when there is none.
+export def pick-ready [changes: list<any>]: nothing -> any {
+  if ($changes | is-empty) { null } else { $changes | sort-by committed change | first }
 }
 
 # ── Live board and state ───────────────────────────────────────────────────
@@ -487,13 +504,99 @@ def consider-delivery [p: record, tasks: list<any>] {
     pending: $pending, running: (delivery-running), now: (date now), quiet: (configured $QUIET | default '10min')
   })
   save-deliver-state ($state | upsert seen $d.seen)
+  # The branch has nothing to deliver, or is stuck: a ready jj change may.
+  if $d.action in [idle stalled] {
+    let changed = (try { consider-change $repo $main $p } catch {|e| log $"jj change check failed: ($e.msg)"; null })
+    if $changed != null { return $changed }
+  }
   if $d.action != 'deliver' { return $d }
   if $p.paused { return ($d | update action paused) }
+  start-delivery { base: $main, head: $integration, why: $d.why }
+  $d | update action delivering
+}
+
+# Start DELIVER_UNIT, logging what it was started for.
+def start-delivery [fields: record] {
   let unit = (configured $DELIVER_UNIT)
   let r = (^$SYSTEMCTL --user start --no-block $unit | complete)
-  record-event deliver-triggered { base: $main, head: $integration, why: $d.why, ok: ($r.exit_code == 0), detail: ($r.stderr | str trim) }
+  record-event deliver-triggered ($fields | merge { ok: ($r.exit_code == 0), detail: ($r.stderr | str trim) })
   if $r.exit_code != 0 { log $"could not start ($unit): ($r.stderr | str trim)" }
+}
+
+# jj in the delivery checkout without snapshotting its working copy, which
+# may be someone's work in progress.
+def --wrapped jj-quiet [repo: string, ...args: string] {
+  ^$JJ -R $repo --ignore-working-copy ...$args | complete
+}
+
+# The ready jj changes on the knot: heads among the push-* bookmarks whose
+# description says `Deliver: auto`, that trunk() does not hold yet.
+def ready-changes [repo: string] {
+  if not ($repo | path join .jj | path exists) { return [] }
+  jj-quiet $repo git fetch --remote origin | ignore
+  let bookmark = (jj-quiet $repo config get templates.git_push_bookmark | get stdout | str trim)
+  let template = $"change_id ++ \"\\t\" ++ commit_id ++ \"\\t\" ++ \(($bookmark)\) ++ \"\\t\" ++ committer.timestamp\(\).format\(\"%s\"\) ++ \"\\n\""
+  let revset = 'heads(remote_bookmarks(glob:"push-*", remote=exact:"origin") & description(regex:"(?m)^Deliver: auto$") ~ ::trunk())'
+  let r = (jj-quiet $repo log --no-graph -r $revset -T $template)
+  if $r.exit_code != 0 {
+    log $"could not list ready jj changes: ($r.stderr | str trim)"
+    return []
+  }
+  $r.stdout | lines | where $it != '' | parse "{change}\t{sha}\t{bookmark}\t{committed}" | update committed { into int }
+}
+
+# Start delivering the oldest ready jj change once it has been quiet, as
+# deliver-plan decides for the branch; return the decision, or null when no
+# change is ready.
+def consider-change [repo: string, main: any, p: record] {
+  let target = (pick-ready (ready-changes $repo))
+  if $target == null { return null }
+  let state = (deliver-state)
+  let d = (deliver-plan {
+    integration: $target.sha, main: $main, held_by_main: false, seen: $state.jj_seen?, failed: $state.jj_failed?.sha?
+    pending: [], running: (delivery-running), now: (date now), quiet: (configured $QUIET | default '10min')
+  })
+  let d = ($d | update why {|r| $"jj change ($target.change | str substring 0..7): ($r.why)" })
+  save-deliver-state ($state | upsert jj_seen $d.seen)
+  if $d.action != 'deliver' { return $d }
+  if $p.paused { return ($d | update action paused) }
+  save-deliver-state (deliver-state | upsert next $target)
+  start-delivery { base: $main, head: $target.sha, change: $target.change, why: $d.why }
   $d | update action delivering
+}
+
+# Deliver the jj change `next` names with `luvus-deliver --rev`: what
+# DELIVER_UNIT runs when the autopilot picked one. A failure is remembered
+# by the commit its bookmark names afterwards, which a rebase may have
+# moved, so the same change is not tried again until it moves.
+def --env deliver-change [repo: string, next: record] {
+  let short = ($next.change | str substring 0..7)
+  let logs = (state-dir | path join logs)
+  mkdir $logs
+  let logfile = ($logs | path join $"deliver-(date now | format date '%Y%m%dT%H%M%S')-($short).log")
+  $env.PST_FILE = $"($logfile).status.jsonl"
+  record-event deliver-started { change: $next.change, head: $next.sha, log: $logfile }
+  log $"delivering jj change ($short) at ($next.sha | str substring 0..11); log: ($logfile)"
+  report working deliver $"luvus-deliver --rev ($short)"
+  let r = (try { ^$DELIVER --repo $repo --rev $next.change o+e>| tee { save --append $logfile } | complete } catch {|e| { exit_code: 1, stdout: $e.msg } })
+  print $r.stdout
+  let why = if $r.exit_code == 0 { null } else { $r.stdout | str trim | lines | last 3 | str join ' ' }
+  { exit_code: $r.exit_code, change: $next.change, head: $next.sha, error: $why } | to nuon | save --force $"($logfile).done.nuon"
+  if $r.exit_code == 0 {
+    report done deliver
+    save-deliver-state (deliver-state | upsert jj_failed null)
+    record-event delivered { change: $next.change, head: $next.sha, log: $logfile }
+    notify $"Delivered jj change ($short) to main" $"The canary deploys it next. Log: ($logfile)"
+    return
+  }
+  report failed deliver $why
+  jj-quiet $repo git fetch --remote origin | ignore
+  let moved = (jj-quiet $repo log --no-graph -r $"present\(($next.bookmark)@origin\)" -T commit_id | get stdout | str trim)
+  let sha = if ($moved | is-empty) { $next.sha } else { $moved }
+  save-deliver-state (deliver-state | upsert jj_failed { sha: $sha, change: $next.change, at: (date now | format date '%+'), error: $why })
+  record-event deliver-failed { change: $next.change, head: $sha, log: $logfile, error: $why }
+  notify --urgency critical $"Delivery of jj change ($short) failed" $"($why) The autopilot waits for the change to move before trying again. Log: ($logfile)"
+  exit 1
 }
 
 # Remove the worktrees and branches of the repository's merged tasks that
@@ -588,6 +691,13 @@ def "main deliver" [
     record-event deliver-skipped { why: paused }
     return
   }
+  # A pass picked a jj change: deliver that, once.
+  let next = (deliver-state | get -o next)
+  if $next != null {
+    save-deliver-state (deliver-state | upsert next null)
+    deliver-change $repo $next
+    return
+  }
   ^$GIT -C $repo fetch --quiet origin main
   let base = (rev $repo 'refs/remotes/origin/main')
   let head = (rev $repo 'refs/heads/luvus/integration')
@@ -677,6 +787,10 @@ def "main plan" [tasks: path, leases?: path, --cap: int = 6, --paused, --repos: 
 }
 
 # Print deliver-plan's decision for the state in a JSON file, as JSON.
+def "main plan-ready" [changes: path] {
+  pick-ready (open $changes) | to json
+}
+
 def "main plan-deliver" [state: path] {
   deliver-plan (open $state) | to json
 }
