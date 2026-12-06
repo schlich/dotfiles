@@ -1064,11 +1064,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1796484110,
-        "narHash": "sha256-4axLZp26HwFfY4v7rwLwSauNKa5ORTeR11X9ACN0cdk=",
+        "lastModified": 1796543257,
+        "narHash": "sha256-TRO51EQo8D+R5T03bI7C8dfef53lc0FcIwDHOhbnb+g=",
         "owner": "schlich",
         "repo": "jj-graph",
-        "rev": "353e4c126c277bafe89b66e5fb99c227681aec6a",
+        "rev": "38d9fda7e0e3938cf776bf4041b1845e2b2c2dc5",
         "type": "github"
       },
       "original": {
