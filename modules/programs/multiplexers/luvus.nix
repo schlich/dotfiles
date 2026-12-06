@@ -127,6 +127,7 @@ let
         "@notifySend@"
         "@flock@"
         "@git@"
+        "@jj@"
         "@systemctl@"
         "@deliver@"
         "@mergeRepos@"
@@ -140,6 +141,9 @@ let
         (lib.getExe' pkgs.libnotify "notify-send")
         flock
         git
+        # The wrapped jj, whose configuration names the push bookmark the
+        # autopilot looks for.
+        (lib.getExe config.programs.jujutsu.package)
         # The user manager's own, which the running system provides.
         "systemctl"
         # vcs.nix installs it; the delivery unit's PATH finds it.

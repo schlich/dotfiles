@@ -69,6 +69,34 @@ def run-deliver-cases [script: string, dir: string] {
   $failures
 }
 
+# pick-ready's cases: the ready jj changes and the change it should pick.
+def ready-cases [] {
+  let change = {|id: string, at: int| { change: $id, sha: $"sha-($id)", bookmark: $"push-($id)", committed: $at } }
+  [
+    [name changes expect];
+    ['no ready change picks nothing' [] null]
+    ['one ready change is picked' [(do $change aaaa 100)] aaaa]
+    ['the oldest ready change goes first' [(do $change bbbb 300) (do $change cccc 100) (do $change dddd 200)] cccc]
+  ]
+}
+
+def run-ready-cases [script: string, dir: string] {
+  mut failures = 0
+  for c in (ready-cases | enumerate) {
+    let f = ($dir | path join $"ready-($c.index).json")
+    $c.item.changes | to json | save $f
+    let r = (^nu --no-config-file $script plan-ready $f | complete)
+    let got = (try { $r.stdout | from json | get -o change } catch { 'unparsable' })
+    let ok = ($r.exit_code == 0 and $got == $c.item.expect)
+    print $"(if $ok { 'ok  ' } else { 'FAIL' }) luvus-autopilot ready: ($c.item.name)"
+    if not $ok {
+      print $"     want ($c.item.expect | to nuon) got ($got | to nuon) stderr: ($r.stderr | str trim)"
+      $failures += 1
+    }
+  }
+  $failures
+}
+
 def lease [task: string, paths: list<string>] { { id: $"l-($task)", task: $task, pane: 1, paths: $paths } }
 
 def main [script: string] {
@@ -207,5 +235,6 @@ def main [script: string] {
     }
   }
   $failures += (run-deliver-cases $script $dir)
+  $failures += (run-ready-cases $script $dir)
   if $failures > 0 { exit 1 }
 }
