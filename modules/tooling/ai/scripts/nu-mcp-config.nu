@@ -42,7 +42,9 @@ const job_runner = path self job-runner.nu
 # itself and records the terminal in `LOG.job.nuon`. The terminal stays open
 # after the job exits, so its screen, exit code, and OSC 7501 records stay
 # readable with `rex capture -s jobs -b job:LOG-NAME`, `rex wait`, and
-# `nurx status`. Only the closure's source travels, to a fresh `nu -n` with
+# `nurx status`, until later jobs crowd it out: Rex allows 64 windows a
+# session, so job-log closes the oldest finished job terminals once `jobs`
+# holds 48. Only the closure's source travels, to a fresh `nu -n` with
 # this session's PATH: it sees no captured variables and none of this
 # session's commands. A closure that uses either runs here instead, as a
 # Nushell job that dies with this server; so does any closure with --here,
@@ -136,6 +138,33 @@ def session-only [task: closure]: nothing -> any {
   null
 }
 
+# Rex refuses a window past 64 in one session, and every job's terminal stays
+# open after it ends, so finished jobs would fill `jobs` and refuse the next
+# one. Past this many windows (JOB_LOG_REX_KEEP, default 48), job-log closes
+# finished job terminals, oldest first, keeping the newest finished screens
+# and every running job.
+const rex_jobs_keep = 48
+
+# Close finished `job:*` terminals in the Rex session `jobs`, oldest first,
+# until it holds fewer than the cap of windows. A terminal whose program
+# still runs is never closed: `rex wait` answers with its exit code only once
+# the program has ended.
+def prune-rex-jobs []: nothing -> nothing {
+  let keep = ($env.JOB_LOG_REX_KEEP? | default $rex_jobs_keep | into int)
+  let blocks = (^rex block ls -s jobs --json | from json | get blocks)
+  mut excess = ($blocks | get window_id | uniq | length) - $keep + 1
+  if $excess <= 0 { return }
+  # Block IDs are time-ordered, so sorting by ID puts the oldest first.
+  for b in ($blocks | where {|b| ($b.label? | default '') starts-with 'job:' } | sort-by block_id) {
+    if $excess <= 0 { break }
+    let waited = (^rex wait -s jobs $b.block_id --for 200ms --json | complete)
+    let ended = (try { 'exit_code' in ($waited.stdout | from json) } catch { false })
+    if $ended and (^rex block close -s jobs $b.block_id | complete).exit_code == 0 {
+      $excess -= 1
+    }
+  }
+}
+
 # job-log in a Rex terminal that runs job-runner.nu, which writes the files
 # job-log writes, so the job and its record outlive this server. This waits
 # until the runner has recorded itself, so a watcher started next finds the
@@ -162,12 +191,18 @@ def job-log-rex [log: path, task: closure, cwd: path, memory_max: any]: nothing 
   # A rerun of the same log replaces its old terminal rather than leaving two
   # with one label.
   ^rex block ls -s jobs --json | from json | get blocks | where label? == $name | each {|b| ^rex block close -s jobs $b.block_id | complete } | ignore
+  prune-rex-jobs
   # The runner gets this session's PATH, so the closure finds the programs
   # it would find here, and the store events go where this session's go.
   let path = ($env.PATH | each {|dir| $dir | split row (char esep) } | flatten | str join (char esep))
   let vars = ([$"PATH=($path)"] | append (if ($env.XS_ADDR? | is-empty) { [] } else { [$"XS_ADDR=($env.XS_ADDR)"] }))
-  let created = (^rex run -s jobs --label $name --keep-open --focus=false --cwd $cwd --json -- env ...$vars $nu.current-exe --no-config-file $job_runner $log $cwd $options $nu.current-exe -n -c $source | from json)
-  let block = ($created.block_ids | first)
+  let run = (^rex run -s jobs --label $name --keep-open --focus=false --cwd $cwd --json -- env ...$vars $nu.current-exe --no-config-file $job_runner $log $cwd $options $nu.current-exe -n -c $source | complete)
+  if $run.exit_code != 0 {
+    let why = ($run.stderr | str trim)
+    { exit_code: 1, error: $"job-log: rex run failed: ($why)" } | save --force $"($log).done.nuon"
+    error make { msg: $"job-log: rex run failed for ($name): ($why)" }
+  }
+  let block = ($run.stdout | from json | get block_ids | first)
 
   # The runner writes its record first, so a record that never appears
   # means the terminal could not run it; its screen says why.

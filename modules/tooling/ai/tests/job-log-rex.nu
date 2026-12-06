@@ -100,6 +100,25 @@ def main [watch_job: path] {
     let watched = (^timeout 30 nu --no-config-file $watch_job $killed --interval 300ms | complete)
     assert ($watched.stdout | lines | last | str starts-with '✗ DONE lost: runner in job:killed.log ended')
 
+    # Finished terminals would fill the session, which Rex caps at 64
+    # windows, so past the cap job-log closes the oldest finished ones and
+    # keeps a job that still runs, however old.
+    with-env { JOB_LOG_REX_KEEP: 4 } {
+      let busy = ($root | path join busy.log)
+      job-log $busy --rex { ^sleep 30 } | ignore
+      for i in 1..5 {
+        let done = ($root | path join $"done-($i).log")
+        job-log $done --rex { ^sh -c 'exit 0' } | ignore
+        wait-done $done | ignore
+      }
+      let labels = (^rex block ls -s jobs --json | from json | get blocks | get label)
+      assert (($labels | length) <= 4) $"jobs kept ($labels | length) windows: ($labels)"
+      assert ('job:busy.log' in $labels)
+      assert ('job:done-5.log' in $labels)
+      assert ('job:done-1.log' not-in $labels)
+      ^rex block close -s jobs job:busy.log | complete | ignore
+    }
+
     # By default a closure that stands alone runs in Rex, and one that needs
     # this session runs here, saying why.
     let auto = ($root | path join auto.log)
