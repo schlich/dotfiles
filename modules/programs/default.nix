@@ -9,7 +9,7 @@
     ./desktop/dicta.nix
     ./desktop/hex.nix
     ./desktop/input-stack.nix
-    ./vcs/jj-hunk.nix
+    ./vcs/jj-hunk/jj-hunk.nix
     ./multiplexers/luvus.nix
     ./shell/nu-plugin-ghostty
     ./shell/shell.nix

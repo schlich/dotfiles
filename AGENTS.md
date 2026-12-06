@@ -268,7 +268,7 @@ quality gate and the spindle's `gate` workflow build.
   name (`rex-attach --session issue-RKEY` on that host to watch it), whose
   briefing points at the
   `jj-graph-workflow` skill. The agent ships by pushing its top change with
-  the `Deliver: auto` trailer, which homelab's autopilot delivers; no luvus
+  the `Deliver: auto` trailer, which homelab's autodeliver delivers; no luvus
   task or branch is involved. Label an issue `agent-ready` and the
   delivering host's `luvus-issue sync` claims it while fewer than six issue
   workspaces are open; forget a finished one (`jj workspace forget NAME`,
@@ -362,35 +362,27 @@ quality gate and the spindle's `gate` workflow build.
   adding `--memory-max 10G` so its gate build cannot push asus out of memory:
   it runs prek, `luvus-jj sync`, and the gate, merges exactly the commit
   the gate passed into `luvus/integration` (aborting on a conflict), and
-  marks the task done with a note naming both commits. On a host whose
-  autopilot does not deliver (asus), it then delivers as well: it merges
-  `origin/main` in when needed and runs `luvus-deliver`, so no merge waits
-  in a branch nothing there would push (`--merge-only` stops after the
-  merge). A failure stops it with the step and what to fix;
-  rerun it afterwards. Only homelab's autopilot (`luvus-autopilot`,
-  `services.luvusAutopilot`) merges every gated task that luvus
-  workers finish (`done`) in that checkout; asus's watches task
-  dependencies only. With
-  `services.luvusDeliver`, homelab's starts `luvus-autodeliver.service` once
-  `luvus/integration` has been quiet for ten minutes. That runs
-  `luvus-deliver` with its mitigations, merging `origin/main` in first when
-  needed, then removes the delivered tasks' worktrees; homelab's canary
-  timer deploys the result. It never retries a commit whose delivery failed,
-  never resolves a conflict, and sends a desktop notification on each
-  delivery or failure. `luvus-ship --deliver` starts the delivery at once.
-  When `luvus/integration` has nothing to deliver, the same unit delivers
-  jj changes that opt in: a change pushed with `jj git push --change` whose
-  description ends with the trailer `Deliver: auto` is delivered with
-  `luvus-deliver --rev`, oldest first, once quiet for the same ten minutes.
-  So an agent finishing a jj change describes it with that trailer, pushes
-  it, and leaves the rest to homelab; a change pushed only for review lacks
-  the trailer and is never delivered.
-  `luvus-autopilot pause` stops all of it; `luvus-autopilot status` shows
-  the backlog of tasks done before it took over, which it leaves alone, and
-  `luvus-autopilot log` the actions it took, with the commits before and
-  after each. Each delivery's output is under
-  `~/.local/state/luvus-autopilot/logs/`; follow one with `watch-job LOG`.
-  The autopilot switches no workstation: asus takes a delivery at its next
+  marks the task done with a note naming both commits. It then delivers on
+  every host, since nothing else delivers `luvus/integration` any more: it
+  merges `origin/main` in when needed and runs `luvus-deliver`
+  (`--merge-only` stops after the merge). A failure stops it with the step
+  and what to fix; rerun it afterwards.
+- On the host with `services.luvusDeliver` (homelab), autodeliver
+  (`tools/autodeliver.nu`, `dotfiles.autodeliver`) delivers jj changes that
+  opt in: every two minutes its timer fetches, and a change pushed with
+  `jj git push --change` whose description ends with the trailer
+  `Deliver: auto` is delivered with `luvus-deliver --rev` once it has stayed
+  at one commit for ten minutes, oldest first, one at a time. So an agent
+  finishing a jj change describes it with that trailer, pushes it, and
+  leaves the rest to homelab; a change pushed only for review lacks the
+  trailer and is never delivered. It never retries a change whose delivery
+  failed until the change moves, never resolves a conflict, and sends a
+  desktop notification on each delivery or failure; homelab's canary timer
+  deploys the result. `autodeliver pause` and `resume` stop and restart it,
+  `autodeliver status` shows what it will do next, and `autodeliver log` the
+  actions it took. Each delivery's output is under
+  `~/.local/state/autodeliver/logs/`; follow one with `watch-job LOG`. It
+  switches no workstation: asus takes a delivery at its next
   `system-switch --with-home`, run when the user asks or after a delivery
   an agent on asus made.
 - A user request to publish or deliver authorizes the whole path: gate,

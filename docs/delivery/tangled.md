@@ -112,7 +112,7 @@ review; it is never merged there, because only `luvus-deliver` moves `main`.
 Its round is checked by `gate.yml` and `checkmate.yml`. `luvus-issue` claims
 open issues labelled `agent-ready`, reading them from the knot, and starts an
 agent on each in its own jj workspace and Rex session; the agent pushes its
-change with the `Deliver: auto` trailer for the autopilot to deliver. It
+change with the `Deliver: auto` trailer for autodeliver to deliver. It
 cannot label, assign, or comment on issues, which needs a signed-in
 AT Protocol session, so a delivered issue is closed by hand.
 
@@ -120,8 +120,8 @@ AT Protocol session, so a delivered issue is closed by hand.
 
 Each step needs the owner's account or a host, so the owner runs them, once,
 after the delivery that adds the knot and spindle reaches homelab. Until step
-5 finishes, every delivery fails at the gate, so pause the autopilot first:
-`luvus-autopilot pause` on homelab.
+5 finishes, every delivery fails at the gate, so pause autodeliver first:
+`autodeliver pause` on homelab.
 
 1. **Tailscale.** Both services are served privately on the tailnet via
    Tailscale Serve (no Funnel node attribute required). If
@@ -136,7 +136,7 @@ after the delivery that adds the knot and spindle reaches homelab. Until step
    `/var/lib/spindle-secrets/spindle-key.pem`. Add homelab's
    `~/.ssh/id_ed25519.pub` (`schlich@homelab`, in `hosts/login-keys.nix`) to
    the account's SSH keys on tangled.org beside asus's, so homelab's
-   autopilot can push.
+   autodeliver can push.
 
 1. **Account & repository.** With tailnet-only Serve, neither node is
    reachable from `tangled.org` (so Settings → Knots/Spindles registration is
@@ -159,7 +159,7 @@ after the delivery that adds the knot and spindle reaches homelab. Until step
 
 1. **Prove the gate.** Pushing `luvus/integration` starts a pipeline. Follow
    it on the repository's Pipelines page and wait until `gate` succeeds. Then
-   resume the autopilot (`luvus-autopilot resume`).
+   resume autodeliver (`autodeliver resume`).
 
 The GitHub gate is retired: `.github/rulesets/` and `luvus-deliver`'s nixbot
 path are gone, and the spindle's `gate` is the only gate. GitHub is a

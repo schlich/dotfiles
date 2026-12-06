@@ -27,6 +27,6 @@ in
 
   dotfiles.nixpkgsWatch.jj-hunk = {
     inherit (jjHunk) version;
-    reason = "replace modules/programs/vcs/jj-hunk-package.nix with pkgs.jj-hunk in jj-hunk.nix, and drop the jj-hunk input";
+    reason = "replace modules/programs/vcs/jj-hunk/jj-hunk-package.nix with pkgs.jj-hunk in jj-hunk.nix, and drop the jj-hunk input";
   };
 }

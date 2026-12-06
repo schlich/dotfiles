@@ -137,7 +137,10 @@ let
   );
 in
 {
-  imports = [ ./ci.nix ];
+  imports = [
+    ./ci.nix
+    ./delivery/autodeliver.nix
+  ];
 
   # Other modules reach the wrapped git and jj through these options.
   programs.git.package = git;

@@ -36,26 +36,17 @@
           includes = [ den.aspects.nix-observability-home ];
         }
       )
-      # The autopilot watches task dependencies everywhere. Only on the host
-      # that delivers does it also merge this repository's gated tasks as
-      # they finish, and deliver them: elsewhere a merge would wait in that
-      # host's luvus/integration, which nothing there delivers, so luvus-ship
-      # merges and delivers in one run instead (tools/luvus-ship.nu).
+      # The host that delivers runs autodeliver, which delivers jj changes
+      # pushed with the `Deliver: auto` trailer (tools/autodeliver.nu), and
+      # picks up Tangled issues labelled agent-ready, so only one host
+      # claims them.
       (
         { home, ... }:
-        lib.optionalAttrs home.host.services.luvusAutopilot {
-          homeManager =
-            { config, ... }:
-            {
-              dotfiles.luvus.autopilot = {
-                enable = true;
-                repositories = lib.optional home.host.services.luvusDeliver config.dotfiles.paths.dotfiles;
-                deliver.enable = home.host.services.luvusDeliver;
-              };
-              # The delivering host also picks up Tangled issues labelled
-              # agent-ready, so only one host claims them.
-              dotfiles.luvus.issues.sync.enable = home.host.services.luvusDeliver;
-            };
+        lib.optionalAttrs home.host.services.luvusDeliver {
+          homeManager = {
+            dotfiles.autodeliver.enable = true;
+            dotfiles.luvus.issues.sync.enable = true;
+          };
         }
       )
       # The T3 Code server runs in the home of the host's one user with a

@@ -23,7 +23,6 @@ let
     };
     services = {
       nixObservability = false;
-      luvusAutopilot = false;
       luvusDeliver = false;
       paseo = false;
       opencodeServer = false;
@@ -76,7 +75,6 @@ let
       {
         services = {
           nixObservability = true;
-          luvusAutopilot = true;
           # An execution environment while the laptop is awake; the desktop
           # app is its client (docs/agents/T3-FLEET.md).
           t3code = true;
@@ -126,10 +124,9 @@ let
           t3code = true;
           # Its Luvus server, reachable from a browser like T3 Code.
           luvusWeb = true;
-          # Most agent sessions run here, so its autopilot merges their gated
-          # tasks and delivers them; as the canary, it then deploys them
+          # Most agent sessions run here, so it delivers the jj changes they
+          # push with `Deliver: auto`; as the canary, it then deploys them
           # itself before anyone switches a workstation.
-          luvusAutopilot = true;
           luvusDeliver = true;
           rex = true;
           crossStream = true;

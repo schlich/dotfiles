@@ -74,8 +74,7 @@ let
   servicesType = types.submodule {
     options = lib.mapAttrs (_: description: lib.mkEnableOption description) {
       nixObservability = "the local OpenTelemetry viewer for Nix traces";
-      luvusAutopilot = "the Luvus task dependency watcher, which also merges the dotfiles checkout's gated tasks";
-      luvusDeliver = "delivering the dotfiles checkout's luvus/integration to main from the Luvus autopilot; one host at most";
+      luvusDeliver = "delivering the jj changes pushed with the `Deliver: auto` trailer to main with autodeliver, and starting agents on agent-ready Tangled issues; one host at most";
       paseo = "the Paseo daemon";
       opencodeServer = "the OpenCode HTTP server";
       t3code = "the T3 Code server, an execution environment for the agent fleet";

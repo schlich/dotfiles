@@ -105,56 +105,8 @@ let
       } "$out/luvus-module.toml"
     '';
 
-  # The dependency watcher: starts and merges opted-in task chains when their
-  # upstream tasks merge (modules/tooling/ai/scripts/luvus-autopilot.nu).
-  # It starts workers through luvus-task-start. The jj worktree provider
-  # bases each worktree on luvus/integration when it contains trunk, so a
-  # task sees the dependencies the watcher merged.
-  #
-  # In the repositories it lists it also merges every gated task that is
-  # done, and with deliver.enable it starts deliverUnit, which runs
-  # luvus-deliver once luvus/integration has been quiet for a while.
-  autopilotScript = ../../tooling/ai/scripts/luvus-autopilot.nu;
-  deliverUnit = "luvus-autodeliver.service";
-  deliverEnabled = cfg.autopilot.enable && cfg.autopilot.deliver.enable;
   flock = lib.getExe' pkgs.util-linux "flock";
   git = lib.getExe config.programs.git.package;
-  luvusAutopilot = pkgs.writeNuScriptBin "luvus-autopilot" (
-    builtins.replaceStrings
-      [
-        "@luvus@"
-        "@taskStart@"
-        "@notifySend@"
-        "@flock@"
-        "@git@"
-        "@jj@"
-        "@systemctl@"
-        "@deliver@"
-        "@mergeRepos@"
-        "@deliverRepo@"
-        "@deliverUnit@"
-        "@quiet@"
-      ]
-      [
-        (lib.getExe luvus)
-        "${luvusTaskStart}/bin/luvus-task-start"
-        (lib.getExe' pkgs.libnotify "notify-send")
-        flock
-        git
-        # The wrapped jj, whose configuration names the push bookmark the
-        # autopilot looks for.
-        (lib.getExe config.programs.jujutsu.package)
-        # The user manager's own, which the running system provides.
-        "systemctl"
-        # vcs.nix installs it; the delivery unit's PATH finds it.
-        "luvus-deliver"
-        (lib.concatStringsSep ":" cfg.autopilot.repositories)
-        (lib.optionalString deliverEnabled cfg.autopilot.deliver.repository)
-        (lib.optionalString deliverEnabled deliverUnit)
-        cfg.autopilot.deliver.quiet
-      ]
-      (builtins.readFile autopilotScript)
-  );
 
   # The repository's gate (AGENTS.md), which luvus-ship runs by default.
   defaultGate = "luvus-jj sync && nix-fast-build --skip-cached --no-nom --eval-workers 3 --eval-max-memory-size 3072 --flake path:.#gateChecks.x86_64-linux";
@@ -179,7 +131,9 @@ let
         git
         "systemctl"
         defaultGate
-        (lib.optionalString deliverEnabled deliverUnit)
+        # No unit delivers luvus/integration any more (autodeliver delivers
+        # only jj changes), so luvus-ship delivers itself on every host.
+        ""
       ]
       (builtins.readFile ../../../tools/luvus-ship.nu)
   );
@@ -241,110 +195,16 @@ let
       error make { msg: $"no pairing link in ($file); see `systemctl --user status luvus-web`" }
     }
   '';
-  autopilotExe = "${luvusAutopilot}/bin/luvus-autopilot";
   # The wrapped git (vcs.nix), whose own configuration carries the gh
   # credential helper: a plain git ahead of it cannot push to GitHub.
-  autopilotPath = "${
+  toolPath = "${
     lib.makeBinPath [
       config.programs.git.package
       pkgs.coreutils
     ]
   }:%h/.nix-profile/bin:/etc/profiles/per-user/%u/bin:/run/current-system/sw/bin";
-  # `luvus-auto ID` marks a task for the watcher; `luvus-auto --off ID`
-  # unmarks it, and its downstream tasks unless they are marked themselves.
-  luvusAuto = pkgs.writeNuScriptBin "luvus-auto" ''
-    # Mark luvus task ID for the autopilot, or unmark it with --off.
-    def main [id: string, --off] {
-      ^${autopilotExe} mark $id ...(if $off { [--off] } else { [] })
-    }
-  '';
-  # Luvus shows only bar widgets a module declares, so this module declares
-  # the watcher's mode widget; clicking its mode segment pauses or resumes.
-  # The service links it into Luvus's module registry.
-  autopilotModule = pkgs.runCommand "luvus-autopilot-module" { } ''
-    mkdir "$out"
-    cp ${
-      (pkgs.formats.toml { }).generate "luvus-module.toml" {
-        id = "dotfiles.autopilot";
-        name = "Autopilot";
-        version = "0.1.0";
-        min_luvus_version = "0.11.0";
-        description = "Mode and worker counts of the luvus-autopilot dependency watcher.";
-        platforms = [ "linux" ];
-        bars = [
-          {
-            id = "autopilot";
-            title = "Autopilot";
-            region = "bottom-right";
-            priority = 40;
-          }
-        ];
-        # Bar content does not survive a server restart; repaint it.
-        startup = [
-          {
-            command = [
-              autopilotExe
-              "bar"
-            ];
-          }
-        ];
-        actions = [
-          {
-            id = "toggle";
-            title = "Pause or resume the autopilot";
-            command = [
-              autopilotExe
-              "toggle"
-            ];
-          }
-        ];
-      }
-    } "$out/luvus-module.toml"
-  '';
 in
 {
-  options.dotfiles.luvus.autopilot = {
-    enable = lib.mkOption {
-      type = lib.types.bool;
-      default = false;
-      description = ''
-        Run luvus-autopilot, which starts and merges luvus tasks marked with
-        `luvus-auto ID` and the tasks downstream of them.
-      '';
-    };
-    repositories = lib.mkOption {
-      type = lib.types.listOf lib.types.str;
-      default = [ ];
-      example = [ "/home/schlich/dotfiles" ];
-      description = ''
-        Checkouts whose gated tasks the autopilot merges into
-        luvus/integration as soon as they are done, without `luvus-auto`.
-        Tasks already done when it first sees them stay a backlog. List a
-        checkout only where something delivers its luvus/integration, such as
-        `deliver.enable`: a merge on another host waits there unpushed.
-      '';
-    };
-    deliver = {
-      enable = lib.mkEnableOption ''
-        delivering luvus/integration to main from the autopilot, with
-        luvus-deliver and its mitigations, once the branch has been quiet
-        for `quiet`. Enable it on one host per repository'';
-      repository = lib.mkOption {
-        type = lib.types.str;
-        default = config.dotfiles.paths.dotfiles;
-        defaultText = lib.literalExpression "config.dotfiles.paths.dotfiles";
-        description = "The checkout whose luvus/integration the autopilot delivers.";
-      };
-      quiet = lib.mkOption {
-        type = lib.types.str;
-        default = "10min";
-        description = ''
-          How long luvus/integration must stay put before it is delivered, so
-          tasks merged together are delivered together. A Nushell duration.
-        '';
-      };
-    };
-  };
 
   options.dotfiles.luvus.issues = {
     agent = lib.mkOption {
@@ -536,10 +396,6 @@ in
         luvusShip
         luvusIssue
       ]
-      ++ lib.optionals cfg.autopilot.enable [
-        luvusAutopilot
-        luvusAuto
-      ]
       ++ lib.optional cfg.web.enable luvusWebLink;
 
       # The web bridge, in the foreground as `luvus web` runs it. It attaches
@@ -586,57 +442,10 @@ in
         Install.WantedBy = [ "default.target" ];
       };
 
-      # Opt-in task chains: wake on `luvus events`, every five minutes, and at
-      # start; each pass rereads the board, so it acts at most once per change.
-      # Pause with `luvus-autopilot pause` or by clicking the bar widget.
-      systemd.user.services.luvus-autopilot = lib.mkIf cfg.autopilot.enable {
-        Unit = {
-          Description = "Start and merge luvus tasks, and trigger deliveries";
-          After = [ "luvus.service" ];
-        };
-        Service = {
-          ExecStart = "${autopilotExe} run --module ${autopilotModule}";
-          # luvus-task-start runs git; the rest is the user's own profile.
-          Environment = [ "PATH=${autopilotPath}" ];
-          Restart = "always";
-          RestartSec = "10s";
-        };
-        Install.WantedBy = [ "default.target" ];
-      };
-
-      # One delivery at a time: the autopilot starts this unit, and systemd
-      # never runs a second copy beside a running one. luvus-deliver waits up
-      # to two hours for the spindle's gate and the canary, so the unit has no
-      # start timeout. Its output is in the journal and in the log file each
-      # run names under ~/.local/state/luvus-autopilot/logs/.
-      systemd.user.services.luvus-autodeliver = lib.mkIf deliverEnabled {
-        Unit = {
-          Description = "Deliver luvus/integration to main";
-          After = [ "luvus.service" ];
-        };
-        Service = {
-          Type = "exec";
-          ExecStart = "${autopilotExe} deliver";
-          # luvus-deliver pushes to the knot and reaches canaries over ssh with
-          # the agent's key, asks the spindle over HTTPS, and mirrors main to
-          # GitHub through gh's credential helper.
-          Environment = [
-            "PATH=${
-              lib.makeBinPath [
-                pkgs.gh
-                pkgs.openssh
-                pkgs.libnotify
-              ]
-            }:${autopilotPath}"
-            "SSH_AUTH_SOCK=%t/gcr/ssh"
-          ];
-        };
-      };
-
       assertions = [
         {
-          assertion = cfg.issues.sync.enable -> cfg.autopilot.enable;
-          message = "dotfiles.luvus.issues.sync leaves delivering what its agents push to the autopilot; enable dotfiles.luvus.autopilot too.";
+          assertion = cfg.issues.sync.enable -> config.dotfiles.autodeliver.enable;
+          message = "dotfiles.luvus.issues.sync leaves delivering what its agents push to autodeliver; enable dotfiles.autodeliver too.";
         }
       ];
 
@@ -655,7 +464,7 @@ in
           Type = "oneshot";
           WorkingDirectory = cfg.issues.sync.repository;
           ExecStart = "${luvusIssue}/bin/luvus-issue sync";
-          Environment = [ "PATH=${autopilotPath}" ];
+          Environment = [ "PATH=${toolPath}" ];
         };
       };
       systemd.user.timers.luvus-issue-sync = lib.mkIf cfg.issues.sync.enable {
@@ -705,11 +514,10 @@ in
             touch "$out"
           '';
 
-      # The watcher's merge and delivery decisions against fixture boards,
-      # without a server, luvus-issue's claims and briefing likewise, and
+      # luvus-issue's claims and briefing without a knot or a Rex server, and
       # luvus-ship parsed.
-      dotfiles.tooling.checks.luvus-autopilot =
-        pkgs.runCommand "luvus-autopilot-check"
+      dotfiles.tooling.checks.luvus-issue =
+        pkgs.runCommand "luvus-issue-check"
           {
             # luvus-issue's claim is checked on a throwaway jj repository.
             nativeBuildInputs = [
@@ -721,7 +529,6 @@ in
           ''
             export HOME="$TMPDIR/home"
             mkdir -p "$HOME"
-            nu --no-config-file ${../../tooling/ai/tests/luvus-autopilot.nu} ${autopilotScript}
             nu --no-config-file ${../../../tests/luvus-issue.nu} ${../../../tools/luvus-issue.nu}
             nu --no-config-file -c "nu-check --debug ${../../../tools/luvus-ship.nu}"
             touch "$out"

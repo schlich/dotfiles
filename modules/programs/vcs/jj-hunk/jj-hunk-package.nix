@@ -7,7 +7,7 @@
 # nixpkgs has no jj-hunk, and its crates.io release trails the tags. Build the
 # pinned tag from its own lock file; it has no git dependencies, so no hash.
 # The `timings` output holds cargo's build timing report.
-import ../../../lib/with-cargo-timings.nix { inherit lib; } (
+import ../../../../lib/with-cargo-timings.nix { inherit lib; } (
   pkgs.rustPlatform.buildRustPackage {
     pname = "jj-hunk";
     version = (lib.importTOML "${inputs.jj-hunk}/Cargo.toml").package.version;
