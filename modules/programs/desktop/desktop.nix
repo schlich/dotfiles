@@ -53,8 +53,17 @@ in
   # out switched-off vendors, so the bar's Antigravity capsule would stay
   # empty. Its config.toml is the CLI's own state (it saves keys and Settings
   # there), so switch the vendor on through the CLI, which keeps the rest.
-  home.activation.aiUsagebarAntigravity = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+  #
+  # Z.AI and OpenRouter ship switched on, and with no key each still returns
+  # an error entry whose message names an API key. The Noctalia plugin runs
+  # its secret-redaction patterns over every string in the report, and those
+  # two entries pushed its poller past Noctalia's per-callback CPU budget,
+  # so the bar stopped updating. Switch them off; neither has a key here.
+  # The CLI has no `disable`; `settings apply` merges a JSON patch instead.
+  home.activation.aiUsagebarVendors = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
     run ${aiUsagebar}/bin/ai-usagebar settings enable antigravity >/dev/null
+    run ${aiUsagebar}/bin/ai-usagebar settings apply >/dev/null \
+      <<<'{"schema_version":1,"vendors":{"zai":false,"openrouter":false}}'
   '';
 
   # After an unclean shutdown, announce the system's boot-postmortem report
