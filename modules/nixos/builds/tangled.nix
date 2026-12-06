@@ -53,6 +53,19 @@ let
     inherit system;
     modules = [
       inputs.tangled.nixosModules.spindle-nixos
+      (
+        { config, ... }:
+        {
+          # The staged switch evaluates homelab with --impure and
+          # NIXOS_LABEL set to the generation's label, which NixOS reads into
+          # system.nixos.label of every system evaluated in that run, this
+          # guest included. Its image then changed with every landing, the
+          # spindle's unit with it, and each switch restarted the spindle and
+          # killed the gate it was running. Pinned, the image changes only
+          # with the guest itself.
+          system.nixos.label = lib.mkForce config.system.nixos.version;
+        }
+      )
       {
         microvm.mem = lib.mkForce 10240;
         microvm.vcpu = lib.mkForce 6;
