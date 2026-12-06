@@ -5,8 +5,7 @@
 #   nixpkgs-watch                       the last report
 #   nixpkgs-watch check                 ask now and print what changed
 #   nixpkgs-watch check --notify        the same as desktop notifications
-#   nixpkgs-watch check --queue-tasks   also queue a luvus task for each
-#                                       workaround that can go (the timer)
+#                                       (the timer)
 #   nixpkgs-watch coverage DIR FILE     the workarounds in DIR's Nix files
 #                                       that FILE's declarations miss
 #
@@ -23,8 +22,9 @@
 #   NIXPKGS_WATCH_NIX       whether upstream's own build of an input is in a
 #                           public binary cache
 #   NIXPKGS_WATCH_CURL      whether upstream publishes on FlakeHub
-#   NIXPKGS_WATCH_LUVUS     queues the tasks, run from NIXPKGS_WATCH_REPO,
-#                           with NIXPKGS_WATCH_GATE as their gate
+#
+# The report lists each way a workaround can go now under "Can go now"; it
+# starts no work itself.
 
 const channels = [nixpkgs-unstable nixos-unstable]
 
@@ -315,8 +315,8 @@ export def remember-upstream [entry: record, fix: record, cache: record, upstrea
   ] | flatten
 }
 
-# The luvus tasks an entry's state calls for: one per way its workaround can
-# go, with its title, prompt, and the files it touches.
+# What an entry's state says can go now: one item per way its workaround
+# can go, with its title, what to do, and the files it touches.
 export def due-tasks [entry: record, fix: record, cache: record]: nothing -> list<record> {
   let files = ($entry.files? | default [])
   let paths = ($files | append (if ($entry.input? | is-not-empty) { [flake.nix flake.lock] } else { [] }) | uniq)
@@ -327,48 +327,6 @@ export def due-tasks [entry: record, fix: record, cache: record]: nothing -> lis
     (if $fix.state == released { do $task $"($entry.package): drop the override, fixed upstream" (fix-text $entry) })
     (if $cache.cache != null { do $task $"($entry.package): substitute upstream's cached build" (cache-text $entry $cache) })
   ] | compact
-}
-
-# Whether a task already on the board does what a due task would: its title
-# names the package and the same way out.
-export def on-board [title: string, existing: list<string>]: nothing -> bool {
-  let package = ($title | split row ':' | first)
-  let way = if ($title =~ "nixpkgs'") { "nixpkgs'" } else if ($title =~ 'fixed upstream') { 'fixed upstream' } else { 'cached build' }
-  let name = ($package | str replace --all --regex '([.+*?()\[\]{}|^$\\])' '\$1')
-  $existing | any {|other|
-    ($other | str contains $way) and ($other =~ $"\(^|[^A-Za-z0-9-]\)($name)\($|[^A-Za-z0-9-]\)")
-  }
-}
-
-# Queues each due task that neither this watch nor anyone else has put on the
-# board yet. A failed attempt is not recorded, so the next run tries again.
-def queue-tasks [tasks: list<record>, dir: path]: nothing -> record {
-  let file = ($dir | path join tasks.json)
-  let filed = if ($file | path exists) { open $file } else { [] }
-  let todo = ($tasks | where title not-in $filed)
-  if ($todo | is-empty) { return { queued: [], skipped: [], error: null } }
-  let repo = ($env.NIXPKGS_WATCH_REPO? | default $env.HOME)
-  let cwd = if ($repo | path exists) { $repo } else { $env.HOME }
-  let luvus = $env.NIXPKGS_WATCH_LUVUS
-  let board = (do { cd $cwd; ^$luvus task list } | complete)
-  if $board.exit_code != 0 { return { queued: [], skipped: [], error: (last-line $board.stderr) } }
-  let existing = ($board.stdout | from json | get result.tasks.title)
-  let results = ($todo | each {|task|
-    if (on-board $task.title $existing) {
-      { title: $task.title, done: true, queued: false, error: null }
-    } else {
-      let gate = if (has GATE) { [--gate $env.NIXPKGS_WATCH_GATE] } else { [] }
-      let paths = if ($task.paths | is-empty) { [] } else { [--paths ...$task.paths] }
-      let run = (do { cd $cwd; ^$luvus task add $task.title --prompt $task.prompt ...$gate ...$paths } | complete)
-      { title: $task.title, done: ($run.exit_code == 0), queued: ($run.exit_code == 0), error: (if $run.exit_code != 0 { last-line $run.stderr }) }
-    }
-  })
-  $filed | append ($results | where done | get title) | uniq | save --force $file
-  {
-    queued: ($results | where queued | get title)
-    skipped: ($results | where {|r| $r.done and not $r.queued } | get title)
-    error: ($results | where error != null | get --optional 0.error)
-  }
 }
 
 # Lines of a Nix file that work around nixpkgs: packages from a flake input
@@ -463,10 +421,10 @@ def show [report: record] {
     print "Since the run before:"
     $report.events | each {|event| print $"  ($event.package): ($event.text)" } | ignore
   }
-  let queued = ($report.tasks?.queued? | default [])
-  if ($queued | is-not-empty) {
-    print "Queued on the luvus board:"
-    $queued | each {|title| print $"  ($title)" } | ignore
+  let removable = ($report.removable? | default [])
+  if ($removable | is-not-empty) {
+    print "Can go now:"
+    $removable | each {|item| print $"  ($item.title)" } | ignore
   }
 }
 
@@ -482,7 +440,6 @@ def main [] {
 def "main check" [
   --days: int = 30  # how far back `nh search prs` searches; PRs are tracked from then on
   --notify          # report changes as desktop notifications
-  --queue-tasks     # queue a luvus task for each workaround that can go
 ] {
   let dir = (state-dir)
   mkdir $dir
@@ -490,7 +447,7 @@ def "main check" [
   let first_run = not ($seen_file | path exists)
   let seen = if $first_run { [] } else { open $seen_file }
   let report_file = ($dir | path join report.json)
-  let previous = if ($report_file | path exists) { open $report_file } else { { entries: [], tasks: null } }
+  let previous = if ($report_file | path exists) { open $report_file } else { { entries: [] } }
   let previous_errors = ($previous.entries | where error != null | select package error)
   let use_jev = (has JEV) and (has QUESTIONS)
   let min_related = if $use_jev { (open $env.NIXPKGS_WATCH_QUESTIONS).nixpkgs_watch.min_related } else { 1.0 }
@@ -556,9 +513,7 @@ def "main check" [
   | append $kept
   | save --force $seen_file
 
-  let tasks = if $queue_tasks and (has LUVUS) {
-    queue-tasks ($results | each {|r| due-tasks $r.entry $r.fix $r.cache } | flatten) $dir
-  } else { null }
+  let removable = ($results | each {|r| due-tasks $r.entry $r.fix $r.cache } | flatten)
 
   let events = ($results | get events | flatten)
   let report = {
@@ -580,7 +535,7 @@ def "main check" [
       }
     })
     events: $events
-    tasks: $tasks
+    removable: $removable
   }
   $report | save --force $report_file
 
@@ -595,12 +550,6 @@ def "main check" [
     for r in ($results | where error != null) {
       if ($previous_errors | where package == $r.entry.package and error == $r.error | is-empty) {
         notify $"nixpkgs-watch: nh search prs failed for ($r.entry.package)" $r.error
-      }
-    }
-    if $tasks != null {
-      for title in $tasks.queued { notify "nixpkgs-watch queued a task" $title }
-      if $tasks.error != null and $tasks.error != ($previous.tasks?.error? | default null) {
-        notify "nixpkgs-watch could not queue a luvus task" $tasks.error
       }
     }
   } else {

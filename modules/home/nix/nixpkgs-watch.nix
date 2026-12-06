@@ -24,14 +24,13 @@
 #   entry's upstream `fix` is in the release nixpkgs ships, asks the public
 #   binary caches whether upstream's own build of an `input` is
 #   substitutable, and looks for the upstream `repo` on FlakeHub. It sends a
-#   desktop notification when that changes and queues a luvus task for each
+#   desktop notification when that changes, and its report lists each
 #   workaround that can go. `nixpkgs-watch` shows the last report.
 
 let
   inherit (lib) mkOption types;
   cfg = config.dotfiles.nixpkgsWatch;
   system = pkgs.stdenv.hostPlatform.system;
-  luvus = import ../../programs/multiplexers/luvus-package.nix { inherit inputs lib pkgs; };
   marimohub = import ../../tooling/knowledge/marimohub-package.nix { inherit lib pkgs; };
 
   lock = lib.importJSON ../../../flake.lock;
@@ -72,8 +71,8 @@ let
     else
       null;
 
-  # The files that declare each entry, relative to the repository, for the
-  # tasks the timer queues.
+  # The files that declare each entry, relative to the repository, for what
+  # the report says can go.
   declaredIn = lib.foldl' (
     acc: def:
     let
@@ -148,9 +147,6 @@ let
       export NIXPKGS_WATCH_CURL=${lib.getExe pkgs.curl}
       # The system's own nix, whose configuration carries FlakeHub's login.
       export NIXPKGS_WATCH_NIX=nix
-      export NIXPKGS_WATCH_LUVUS=${luvus}/bin/luvus
-      export NIXPKGS_WATCH_REPO=${lib.escapeShellArg config.dotfiles.paths.dotfiles}
-      export NIXPKGS_WATCH_GATE=${lib.escapeShellArg "nix-fast-build --skip-cached --no-nom --flake path:.#checks.x86_64-linux"}
       exec ${lib.getExe pkgs.nushell} --no-config-file ${../../../tools/nixpkgs-watch.nu} "$@"
     '';
     meta.description = "Report when nixpkgs or upstream catches up with this home's workarounds";
@@ -316,7 +312,7 @@ in
         Unit.Description = "Check nixpkgs and upstream for worked-around packages";
         Service = {
           Type = "oneshot";
-          ExecStart = "${lib.getExe nixpkgsWatch} check --notify --queue-tasks";
+          ExecStart = "${lib.getExe nixpkgsWatch} check --notify";
           Environment = [
             # nh search prs uses gh's token, and the cache check runs the
             # system's nix.

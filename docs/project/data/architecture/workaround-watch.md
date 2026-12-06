@@ -1,9 +1,9 @@
 ---
 type: architecture
-description: Every package built here or taken from outside nixpkgs carries a watch entry a flake check enforces, and a daily timer queues a luvus task once nixpkgs, an upstream fix, or a public cache makes it unnecessary.
+description: Every package built here or taken from outside nixpkgs carries a watch entry a flake check enforces, and a daily timer reports each one nixpkgs, an upstream fix, or a public cache makes unnecessary.
 generated:
   by: claude-code/opus-5.5
-  at: 2026-11-19T14:20:00Z
+  at: 2026-12-06T03:22:00Z
 sources:
 - id: module
   resource: modules/home/nix/nixpkgs-watch.nix
@@ -44,11 +44,11 @@ had outlived nixpkgs catching up.
   output at the locked revision with upstream's lock and asks cache.nixos.org,
   FlakeHub Cache, and any cache upstream's `nixConfig` declares for it. A local
   build's `repo` is looked up on FlakeHub and for a new `flake.nix`.
-- **Replacements are queued, not started.** The timer adds a luvus task, with
-  the declaring files as paths and the flake checks as its gate, for each
-  workaround that nixpkgs, a released fix, or a cached build ends. It skips a
-  title it filed before and one whose package and way out a task on the board
-  already names, and retries after a failed add.
+- **Replacements are reported, not started.** The report lists, under "Can go
+  now", each workaround that nixpkgs, a released fix, or a cached build ends,
+  with the files that declare it, and the timer notifies once per finding. Until
+  2026-12-05 it queued a luvus task for each; that went with luvus's board,
+  since Tangled issues need an AT Protocol login to write.
 
 Rejected: comparing each installed package's store path with nixpkgs' at
 evaluation (wrappers built with `lib/wrap-with-config.nix` differ by design, and

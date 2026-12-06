@@ -250,16 +250,8 @@ def main [script: path, questions: path] {
   $failures = ($failures | append (expect "and its release is the way out" (do $call $"fix-events ($forked | to nuon) {state: released} [{key: 'codex!fix', status: unreleased}] | get kind") [ready]))
   let flake = "{\n  nixConfig = {\n    extra-substituters = [\n      \"https://a.cachix.org\"\n      \"https://cache.nixos.org/\"\n    ];\n    extra-trusted-public-keys = [ \"a.cachix.org-1:x\" ];\n  };\n  nixConfig.substituters = \"https://b.example https://c.example\";\n}"
   $failures = ($failures | append (expect "substituters-in reads nixConfig" (do $call $"($flake | to nuon) | substituters-in") [https://a.cachix.org https://cache.nixos.org https://b.example https://c.example]))
-  let boards = [
-    [title existing];
-    ["opencode-desktop: use nixpkgs' opencode-desktop" ["opencode: use nixpkgs' opencode and opencode-desktop"]]
-    ["opencode: use nixpkgs' opencode" ["opencode-desktop: use nixpkgs' opencode-desktop"]]
-    ["fh: use nixpkgs' fh" ["fh, jj-starship: use nixpkgs' cached builds"]]
-    ["fh: drop the override, fixed upstream" ["fh, jj-starship: use nixpkgs' cached builds"]]
-  ]
-  $failures = ($failures | append (expect "on-board matches the package and the way out" (do $call $"($boards | to nuon) | each {|c| on-board $c.title $c.existing }") [true false true false]))
 
-  # The whole check against stubbed gh, nix, curl, and luvus: hex overrides
+  # The whole check against stubbed gh, nix, and curl: hex overrides
   # an input whose upstream fix and cached build the check finds; tool is a
   # local build whose upstream appears on FlakeHub and gains a flake.nix.
   let bin = ($tmp | path join bin)
@@ -267,8 +259,6 @@ def main [script: path, questions: path] {
   let src = ($tmp | path join hex-src)
   mkdir $src
   "{ nixConfig.extra-substituters = [ \"https://hex.cachix.org\" ]; }" | save ($src | path join flake.nix)
-  let board = ($tmp | path join board.json)
-  let added = ($tmp | path join added)
   [
     "#!/bin/sh"
     "case \"$2\" in"
@@ -291,14 +281,7 @@ def main [script: path, questions: path] {
     "for a; do url=$a; done"
     "case \"$url\" in */acme/tool) echo 200 ;; *) echo 404 ;; esac"
   ] | str join "\n" | save ($bin | path join curl)
-  [
-    "#!/bin/sh"
-    "if [ -n \"$LUVUS_FAIL\" ]; then echo 'luvus: server not running' >&2; exit 1; fi"
-    $"if [ \"$2\" = list ]; then cat ($board); exit 0; fi"
-    $"printf '%s\\n' \"$3\" >> ($added)"
-  ] | str join "\n" | save ($bin | path join luvus)
   ^chmod +x ...(glob ($bin | path join '*'))
-  { result: { tasks: [{ title: "atuin: use nixpkgs' atuin" }] } } | to json | save $board
 
   let upstream_status = ($tmp | path join upstream-status.json)
   let common = { version: null, nixpkgs: null, ready: false, fix: null, input: null, attr: default, repo: null, locked: null, rev: null, follows: false, onFlakehub: false, files: [], system: x86_64-linux }
@@ -310,7 +293,7 @@ def main [script: path, questions: path] {
   let upstream_state = ($tmp | path join upstream-state)
   mkdir ($upstream_state | path join nixpkgs-watch)
   [] | to json | save ($upstream_state | path join nixpkgs-watch seen.json)
-  let upstream_check = {|state, released, luvus_fail|
+  let upstream_check = {|state, released|
     with-env {
       HOME: $tmp
       XDG_STATE_HOME: $state
@@ -320,18 +303,14 @@ def main [script: path, questions: path] {
       NIXPKGS_WATCH_GH: ($bin | path join gh)
       NIXPKGS_WATCH_NIX: ($bin | path join nix)
       NIXPKGS_WATCH_CURL: ($bin | path join curl)
-      NIXPKGS_WATCH_LUVUS: ($bin | path join luvus)
-      NIXPKGS_WATCH_REPO: $tmp
-      NIXPKGS_WATCH_GATE: "true"
       FAIL: ""
       RELEASED: $released
-      LUVUS_FAIL: $luvus_fail
-    } { ^nu --no-config-file $script check --notify --queue-tasks | complete }
+    } { ^nu --no-config-file $script check --notify | complete }
   }
-  let added_titles = {|| if ($added | path exists) { open --raw $added | lines } else { [] } }
+  let removable = {|state| open ($state | path join nixpkgs-watch report.json) | get removable | get title }
   rm --force $notes
 
-  let run = (do $upstream_check $upstream_state "" "1")
+  let run = (do $upstream_check $upstream_state "")
   $failures = ($failures | append (expect "an upstream check exits cleanly" $run.exit_code 0))
   let report = (open ($upstream_state | path join nixpkgs-watch report.json))
   $failures = ($failures | append (expect "it reports the fix, the cache, FlakeHub, and the flake" ($report.entries | select package upstream) [
@@ -339,30 +318,20 @@ def main [script: path, questions: path] {
     { package: tool, upstream: ["on FlakeHub" "has a flake"] }
   ]))
   $failures = ($failures | append (expect "each finding is an event" ($report.events | each { $"($in.package) ($in.kind)" }) ["hex fix-merged" "hex cached" "tool flakehub" "tool flake"]))
-  $failures = ($failures | append (expect "a luvus failure queues nothing and notifies" [(do $added_titles) (do $summaries | last)] [[] "nixpkgs-watch could not queue a luvus task"]))
+  $failures = ($failures | append (expect "the report says the cached build can replace the override" (do $removable $upstream_state) ["hex: substitute upstream's cached build"]))
 
   rm --force $notes
-  let run = (do $upstream_check $upstream_state "" "")
-  $failures = ($failures | append (expect "a queueing check exits cleanly" $run.exit_code 0))
-  $failures = ($failures | append (expect "the next run queues the cached build's task" (do $added_titles) ["hex: substitute upstream's cached build"]))
-  $failures = ($failures | append (expect "findings are not repeated" (do $summaries) ["nixpkgs-watch queued a task"]))
+  let run = (do $upstream_check $upstream_state "")
+  $failures = ($failures | append (expect "a second check exits cleanly" $run.exit_code 0))
+  $failures = ($failures | append (expect "findings are not repeated" (do $summaries) []))
 
   rm --force $notes
-  do $upstream_check $upstream_state "1" "" | ignore
-  $failures = ($failures | append (expect "a released fix queues its task once" (do $added_titles) ["hex: substitute upstream's cached build" "hex: drop the override, fixed upstream"]))
-  $failures = ($failures | append (expect "and notifies that the workaround can go" (do $summaries) ["nixpkgs: hex" "nixpkgs-watch queued a task"]))
-  do $upstream_check $upstream_state "1" "" | ignore
-  $failures = ($failures | append (expect "a queued task is not queued again" (do $added_titles | length) 2))
-
-  # A task someone already put on the board is recorded, not duplicated.
-  let board_state = ($tmp | path join board-state)
-  mkdir ($board_state | path join nixpkgs-watch)
-  [] | to json | save ($board_state | path join nixpkgs-watch seen.json)
-  { result: { tasks: [{ title: "hex: substitute upstream's cached build and drop follows" }] } } | to json | save --force $board
-  rm --force $added
-  do $upstream_check $board_state "" "" | ignore
-  $failures = ($failures | append (expect "a task already on the board is not added" (do $added_titles) []))
-  $failures = ($failures | append (expect "and is recorded as done" (open ($board_state | path join nixpkgs-watch tasks.json)) ["hex: substitute upstream's cached build"]))
+  do $upstream_check $upstream_state "1" | ignore
+  $failures = ($failures | append (expect "a released fix is another way out" (do $removable $upstream_state) ["hex: drop the override, fixed upstream" "hex: substitute upstream's cached build"]))
+  $failures = ($failures | append (expect "and notifies that the workaround can go" (do $summaries) ["nixpkgs: hex"]))
+  let shown = (with-env { HOME: $tmp, XDG_STATE_HOME: $upstream_state } { ^nu --no-config-file $script | complete | get stdout })
+  $failures = ($failures | append (expect "the report lists what can go" ($shown | str contains "Can go now:\n  hex: drop the override, fixed upstream") true))
+  $failures = ($failures | append (expect "and queues nothing" ($shown | str contains "luvus") false))
 
   rm --recursive $tmp
   if ($failures | is-not-empty) {

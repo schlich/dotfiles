@@ -146,12 +146,12 @@ quality gate and the spindle's `gate` workflow build.
   goes in `dotfiles.nixpkgsWatchExempt` with its reason.
 - A build warning starting "nixpkgs now ships" means the locked nixpkgs has
   caught up: propose removing that workaround as its own topic.
-- The daily timer queues a luvus task for each workaround that can go: when
-  nixpkgs ships it, when nixpkgs' release (or the locked input) contains its
-  `fix`, or when upstream's own build of an input that follows this flake's
-  nixpkgs is in cache.nixos.org, FlakeHub Cache, or a cache upstream's
-  flake.nix declares. It never starts them, and skips one already on the
-  board for the same package and way out.
+- The daily timer's report lists, under "Can go now", each workaround that
+  can go: when nixpkgs ships it, when nixpkgs' release (or the locked input)
+  contains its `fix`, or when upstream's own build of an input that follows
+  this flake's nixpkgs is in cache.nixos.org, FlakeHub Cache, or a cache
+  upstream's flake.nix declares, and a desktop notification says so once.
+  It starts no work; removing one is a topic like any other.
 - `nixpkgs-watch` prints the last daily report (open pull requests, ones that
   reached unstable, failures, `related` ones that only mention the package but
   that Jev judged, from the title, to bear on the workaround, and what
