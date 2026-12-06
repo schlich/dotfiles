@@ -543,6 +543,7 @@ def main [script: path] {
   $failures = ($failures | append (expect "luvus-deliver --rev adds the trailer, submits the change, and waits until main holds it" [
     $queued_run.exit_code ($queued_desc | str contains "Deliver: auto") (open --raw $queue_log | str contains $"submit ($queued)") ($queued_run.stdout | str contains "delivered: main holds") (do $origin_main)
   ] [0 true true true (do $jj [log --no-graph -r $"change_id\(($queued)\) & ::trunk\(\)" -T commit_id] | get stdout)]))
+  $failures = ($failures | append (expect "luvus-deliver --rev tidies the workspace once main holds the change" ($queued_run.stdout | str contains "Could not tidy") false))
 
   let refused = (do $jj_change refused 'trunk()' "jj the queue refuses")
   let refused_before = (do $origin_main)

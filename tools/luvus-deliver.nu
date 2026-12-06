@@ -1353,7 +1353,8 @@ def queue-progress [status: any, change: string, pushed: string] {
 # commits here are left behind. Move an empty working copy onto trunk() and
 # abandon them, unless other work builds on them.
 def tidy-workspace [repo: path, changes: list<string>] {
-  let old = $"\(($changes | each {|c| $'change_id\(($c)\)' } | str join ' | ')\) ~ ::trunk\(\)"
+  let ids = ($changes | each {|c| 'change_id(' + $c + ')' } | str join ' | ')
+  let old = $"\(($ids)\) ~ ::trunk\(\)"
   if (jj-lines $repo $old 'commit_id' | is-empty) { return }
   if (jj-lines $repo $"@ & empty\(\) & children\(($old)\)" 'commit_id' | is-not-empty) {
     jj-at $repo rebase -r '@' -d 'trunk()' | ignore
