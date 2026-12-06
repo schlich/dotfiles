@@ -6,6 +6,10 @@ to the current day's group.
 
 ## 2026-12-05
 
+- **Desktop**: JabRef takes references from Google Chrome in one click, as
+  Zotero Connector does (t138): Chrome policy force-installs the JabRef browser
+  extension and `/etc/opt/chrome` registers the `jabrefHost.py` native-messaging
+  host that nixpkgs' `jabref` ships only for Firefox.
 - **Delivery**: Retired the GitHub delivery gate (t44): `.github/rulesets/` and
   `luvus-deliver`'s nixbot path are gone, so the spindle's `gate` is the only
   gate and GitHub only mirrors `main` ([cutover
