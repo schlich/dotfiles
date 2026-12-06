@@ -1,9 +1,9 @@
 # Formatting and Checkmate's nix-unit tests, as prek's checkmate-format
-# hook runs them. Reports only: agents run prek before they push, and
-# luvus-deliver waits for the gate alone.
+# hook runs them. Reports only: prek runs them before a change is
+# delivered, and luvus-deliver waits for the gate alone, so this runs only
+# on a pull request or by hand, never in the gate's slot on a push.
 when:
-  - event: [push, manual]
-    branch: ["push-*"]
+  - event: [manual]
   - event: [pull_request]
     branch: ["main"]
 engine: microvm

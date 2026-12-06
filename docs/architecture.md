@@ -131,8 +131,8 @@ aspect metadata. CI evaluates every declared host, checks the Home Manager
 activation graph, and runs the independent desktop configuration checks.
 Hosts whose `policy.criticality` is `disposable` evaluate in the flake's
 `remoteChecks` instead of `checks`, as do evaluations of homelab with modules
-it has not adopted yet: the spindle's nightly `remote-checks` workflow reports
-them without blocking, and the spindle's `gate` workflow does not build
+it has not adopted yet: the spindle's `remote-checks` workflow, started by
+hand, reports them without blocking, and the spindle's `gate` workflow does not build
 them.
 
 No activation is implied by evaluation or builds. A system or home activation
@@ -341,7 +341,7 @@ off, and a `clan-machine-<host>` check fails if it differs from
 `nixosConfigurations`, so Clan's vars and settings describe the deployed
 system. Comparing the two evaluates the host twice, which made homelab's the
 largest check, close to `ci`'s 6 GiB evaluation budget, so that check is a remote check that
-the spindle reports nightly without gating a landing; `den-host-<host>` gates the
+the spindle reports, when started by hand, without gating a landing; `den-host-<host>` gates the
 host's own evaluation. Tags come from the host's profile and policy (`workstation`,
 `server`, `critical`, `niri`; `clan machines list --tags server`), and every
 machine requires an explicit update, so a deploy names its hosts:

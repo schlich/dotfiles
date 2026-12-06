@@ -1,13 +1,17 @@
 # The gate. luvus-deliver moves main only to a commit on which this
 # workflow succeeded (docs/delivery/tangled.md), so it must run on every
-# push of push-*, the bookmarks `jj git push --change` makes for a jj
-# change, and build gateChecks: the flake checks plus asus's system and
-# home. The flake check `tangled-gate` and luvus-deliver's gate-guarantees
-# mitigation hold it to that. main itself only ever receives a commit this
-# already passed, so a push of main does not run it again.
+# push of gate/*, the refs luvus-deliver pushes for exactly the commit it is
+# about to deliver, and build gateChecks: the flake checks plus asus's system
+# and home and homelab's system. Nothing else pushes gate/*, so a review
+# push, an abandoned bookmark, or a change waiting in the queue costs the
+# spindle's one slot nothing. push-* stays until every host runs the
+# luvus-deliver that pushes gate/* (it waited on push-* before). The flake
+# check `tangled-gate` and luvus-deliver's gate-guarantees mitigation hold it
+# to that. main itself only ever receives a commit this already passed, so a
+# push of main does not run it again.
 when:
   - event: [push, manual]
-    branch: ["push-*"]
+    branch: ["gate/*", "push-*"]
   - event: [pull_request]
     branch: ["main"]
 engine: microvm
@@ -15,10 +19,13 @@ image: nixos
 dependencies:
   - nix-fast-build
 steps:
-  # The guest has 10 GiB. A Den host evaluation peaks near 6 GiB, so one
-  # evaluator that restarts past 6 GiB leaves room for the builds.
+  # One evaluator, which never restarts: the whole of gateChecks evaluates
+  # in under 7 GiB when the hosts' configurations are shared across
+  # attributes, and in half the time of an evaluator that restarts past
+  # 6 GiB and evaluates each host again (130 s against 256 s on asus,
+  # 2026-12-06). The guest has 10 GiB, which leaves the builds the rest.
   # --skip-cached passes an output homelab's cache already holds without
   # downloading it; what this run builds is imported into homelab's store
   # as it finishes, so a retry resumes where this one stopped.
   - name: gateChecks
-    command: nix-fast-build --skip-cached --no-nom --no-link --eval-workers 1 --eval-max-memory-size 6144 --flake ".#gateChecks.x86_64-linux"
+    command: nix-fast-build --skip-cached --no-nom --no-link --eval-workers 1 --eval-max-memory-size 8192 --flake ".#gateChecks.x86_64-linux"

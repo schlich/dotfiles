@@ -1,13 +1,10 @@
 # remoteChecks: disposable hosts, Clan's machines, homelab with modules it
 # has not adopted yet, the staged switch's revert in a VM, the exhaustive
 # jj-shape model, and the headless and primary closures. They report and
-# gate nothing. The spindle runs one workflow at a time, so they build
-# nightly from main rather than after every push, where they would hold up
-# the next gate; start a run by hand to check one sooner.
+# gate nothing. The spindle runs one workflow at a time, and a run of these
+# held the gate up for most of an hour, so they run only when started by
+# hand (the repository's Pipelines page), never on a schedule or a push.
 when:
-  - event: schedule
-    schedule:
-      - cron: "H 9 * * *"
   - event: [manual]
 engine: microvm
 image: nixos

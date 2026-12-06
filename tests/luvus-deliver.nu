@@ -93,7 +93,7 @@ def main [script: path] {
       steps: [{ name: gateChecks, command: "nix-fast-build --flake .#gateChecks.x86_64-linux" }]
     } | to yaml
   }
-  do $write ".tangled/workflows/gate.yml" (do $gate_yml ["luvus/*" "push-*"])
+  do $write ".tangled/workflows/gate.yml" (do $gate_yml ["luvus/*" "gate/*"])
   # What the spindle reports for a delivered commit: the gate failed, or
   # passed. Until a case says otherwise it failed, so a delivery that gets
   # past its mitigations pushes the branch and stops there.
@@ -221,10 +221,10 @@ def main [script: path] {
 
   let ungated = (do $deliver ungated { ".tangled/workflows/gate.yml": (do $gate_yml ["main"]) })
   $failures = ($failures | append (expect "a branch the gate does not run on is refused before pushing" [($ungated.result.stderr | str replace --all --regex '\s*\n\s*\|?\s*' ' ' | str contains "does not run on luvus/integration") $ungated.pushed] [true ""]))
-  let unjj = (do $deliver unjj { ".tangled/workflows/gate.yml": (do $gate_yml ["luvus/*"]) })
-  $failures = ($failures | append (expect "a gate that skips jj's push-* bookmarks stops before pushing" [($unjj.result.stdout | str contains "no longer runs on every push of push-") $unjj.pushed] [true ""]))
-  let regated = (do $deliver regated { ".tangled/workflows/gate.yml": (do $gate_yml ["luvus/**" "push-*" "main"]) })
-  $failures = ($failures | append (expect "a gate that still runs on luvus/integration and push-* is pushed without approval" [($regated.result.stdout | str contains "✓ gate-guarantees") $regated.pushed] [true $regated.head]))
+  let unjj = (do $deliver unjj { ".tangled/workflows/gate.yml": (do $gate_yml ["luvus/*" "push-*"]) })
+  $failures = ($failures | append (expect "a gate that skips the deliveries' gate/* refs stops before pushing" [($unjj.result.stdout | str contains "no longer runs on every push of gate/") $unjj.pushed] [true ""]))
+  let regated = (do $deliver regated { ".tangled/workflows/gate.yml": (do $gate_yml ["luvus/**" "gate/*" "main"]) })
+  $failures = ($failures | append (expect "a gate that still runs on gate/* is pushed without approval" [($regated.result.stdout | str contains "✓ gate-guarantees") $regated.pushed] [true $regated.head]))
 
   do $set_loaders 1
   let short_menu = (do $deliver short-menu { "hosts/asus/hardware-configuration.nix": "{ fileSystems.\"/\".device = \"/dev/sdb\"; }\n" })
@@ -460,8 +460,8 @@ def main [script: path] {
   $failures = ($failures | append (expect "a delivery run on the canary asks it directly" [$local.result.exit_code ($local.result.stdout | str contains "✓ canary-first: homelab deployed")] [0 true]))
 
   # A jj change delivered with --rev, from a colocated jj clone. On trunk()
-  # it is pushed as its push-* bookmark, gated, and becomes main, and the
-  # bookmark goes; behind trunk() its stack is rebased first. A stack another
+  # it is pushed as its gate/* ref, gated, and becomes main, and the ref and
+  # its push-* bookmark go; behind trunk() its stack is rebased first. A stack another
   # branch holds, or an undescribed change, is refused with main where it was.
   let jj_config = ($tmp | path join jj.toml)
   "[user]\nname = \"check\"\nemail = \"check@localhost\"\n" | save $jj_config
@@ -483,10 +483,13 @@ def main [script: path] {
 
   let landed = (do $jj_change on-trunk 'trunk()' "jj on trunk")
   let landed_bookmark = $"push-($landed | str substring 0..11)"
+  let landed_gate = $"gate/($landed | str substring 0..11)"
+  # As an agent does, push it for review first; only the gate ref is gated.
+  do $jj [git push --change $landed] | ignore
   let landed_run = (do $deliver_rev $landed)
-  $failures = ($failures | append (expect "a jj change on trunk() becomes main, and its push bookmark goes" [
-    $landed_run.exit_code ($landed_run.stdout | str contains $"Pushing ($landed_bookmark)") (do $origin_main) (do $on_origin $landed_bookmark)
-  ] [0 true (do $commit_of $landed) false]))
+  $failures = ($failures | append (expect "a jj change on trunk() is pushed as its gate ref, becomes main, and its refs go" [
+    $landed_run.exit_code ($landed_run.stdout | str contains $"Pushing ($landed_gate)") (do $origin_main) (do $on_origin $landed_gate) (do $on_origin $landed_bookmark)
+  ] [0 true (do $commit_of $landed) false false]))
 
   let before = (do $origin_main)
   let behind = (do $jj_change behind 'trunk()-' "jj behind trunk")

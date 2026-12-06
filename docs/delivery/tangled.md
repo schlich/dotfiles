@@ -25,12 +25,13 @@ the knot's and spindle's hostnames, the clone URLs, and the gate's name.
    a change pushed with the `Deliver: auto` trailer) rebases the change's
    stack onto `trunk()` when it does not contain it yet, refusing commits
    another bookmark holds, undescribed changes, and conflicts, and pushes it
-   to the knot (`origin`) as the change's `push-*` bookmark, which it
-   deletes once `main` holds the change. The knot tells the spindle, which
-   runs every workflow whose `when` matches.
+   to the knot (`origin`) as `gate/ID`, which it deletes, with the change's
+   `push-*` bookmark, once `main` holds the change. The knot tells the
+   spindle, which runs every workflow whose `when` matches; only a delivery
+   pushes `gate/*`, so a push for review runs no gate.
 1. `gate.yml` builds `gateChecks.x86_64-linux` (the flake checks, asus's
-   system and home, and homelab's system) in a microVM. `checkmate.yml` checks formatting and
-   Checkmate's nix-unit tests beside it and gates nothing.
+   system and home, and homelab's system) in a microVM, with one evaluator
+   that never restarts, so the hosts' configurations are evaluated once.
 1. `luvus-deliver` asks the spindle for the gate's run on that exact commit
    (`org.tangled.ci.queryPipelines`, which needs no credentials) and waits
    until it succeeds. A failed, timed-out, or cancelled run stops the
@@ -38,8 +39,9 @@ the knot's and spindle's hostnames, the clone URLs, and the gate's name.
 1. It fast-forwards `main` on the knot to that commit, then pushes `main` to
    the `github` remote when the checkout has one. A failed mirror push is
    reported and undoes nothing.
-1. `remote-checks.yml` builds `remoteChecks` from `main` nightly, and on a
-   manual run. It reports only.
+1. `remote-checks.yml` builds `remoteChecks`, and `checkmate.yml` checks
+   formatting, only when started by hand (`checkmate.yml` also on a pull
+   request). They report only, and stay out of the gate's one slot.
 
 ### What guards main
 
@@ -54,7 +56,7 @@ What guards `main` instead:
 - The gate itself is guarded twice: the `tangled-gate` flake check, and
   luvus-deliver's `gate-guarantees` mitigation for any delivery that changes
   `.tangled/workflows/`, both fail unless `gate` still runs on every push of
-  jj's `push-*` bookmarks and builds `gateChecks`.
+  the `gate/*` refs deliveries push and builds `gateChecks`.
 
 So agents never push `main` by hand, never pass `--force` to the knot, and
 never use Tangled's **Merge** button on a pull request: each would put a

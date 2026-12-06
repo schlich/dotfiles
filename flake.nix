@@ -235,8 +235,8 @@
         removeAttrs denFlake.nixosConfigurations (builtins.attrNames remoteCheckHosts)
       );
       # Hosts whose inventory policy marks them disposable still have to
-      # evaluate, but the spindle's remote-checks workflow checks them after
-      # each push without blocking: the spindle's gate workflow builds only
+      # evaluate, but the spindle's remote-checks workflow, started by hand,
+      # checks them without blocking: the spindle's gate workflow builds only
       # `gateChecks`.
       remoteCheckHosts = lib.filterAttrs (
         _: host: host.policy.criticality == "disposable"
@@ -632,8 +632,8 @@
         '';
         home-manager = homeCheck;
         # The spindle's gate workflow still does what luvus-deliver relies on
-        # when it admits a commit to main: it runs on every push of luvus/*
-        # and of jj's push-* bookmarks, and builds gateChecks. luvus-deliver's gate-guarantees
+        # when it admits a commit to main: it runs on every push of the gate/*
+        # refs deliveries push, and builds gateChecks. luvus-deliver's gate-guarantees
         # mitigation checks the same before delivering a change to it.
         tangled-gate =
           pkgs.runCommand "tangled-gate-check"
@@ -1071,7 +1071,7 @@
       };
 
       # Checks that report without gating a landing: the spindle's
-      # remote-checks workflow builds them after each push of main, and the
+      # remote-checks workflow builds them when started by hand, and the
       # gate workflow leaves them out.
       # They cover disposable hosts, Clan's machines against the systems they
       # deploy, homelab with modules it has not adopted yet, the staged

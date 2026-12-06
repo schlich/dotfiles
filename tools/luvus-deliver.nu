@@ -1,7 +1,9 @@
-# Deliver luvus's integration branch to main, or with --rev a jj change and
-# the stack beneath it: rebased onto trunk() when it does not contain it yet,
-# pushed as the change's push-* bookmark, and that bookmark deleted once main
-# holds it. First it works out how risky
+# Deliver a jj change and the stack beneath it (--rev) to main: rebased onto
+# trunk() when it does not contain it yet, pushed as gate/ID for the gate to
+# judge, and that ref and the change's push-* bookmark deleted once main
+# holds it. The spindle's gate runs only on gate/* refs, which nothing but a
+# delivery pushes, so a review push or an abandoned bookmark never takes the
+# spindle's one slot. First it works out how risky
 # the delivery is from which hosts each changed file reaches and which paths
 # it changes. A high-risk delivery never waits for a person: its verdict
 # names the mitigations that must pass instead, and a failed mitigation fails
@@ -427,12 +429,15 @@ def check-secrets [root: string, head: string] {
 }
 
 # The branches a delivery pushes for the gate to judge, which the gate must
-# run on: the bookmark `jj git push --change` makes (vcs.nix pins its
-# `push-` prefix). Each is checked as `example`, a branch name the gate must
-# match, and named as `name`.
+# run on: gate/ID, which only a delivery pushes (gate-ref). Each is checked
+# as `example`, a branch name the gate must match, and named as `name`.
 const gated_branches = [
-  { name: "push-*", example: "push-zzzzzzzzzzzz" }
+  { name: "gate/*", example: "gate/zzzzzzzzzzzz" }
 ]
+
+# The ref a delivery pushes the change's commit to for the gate, named after
+# the change.
+def gate-ref [change: string] { $"gate/($change | str substring 0..11)" }
 
 # A spindle branch glob as a regex: `**` matches anything, `*` anything but
 # `/`.
@@ -1061,29 +1066,31 @@ def ready-change [repo: path, rev: string] {
   }
 }
 
-# Push the change's bookmark for the gate to judge, and check that it names
-# the commit the mitigations judged: a working copy that moved since would
-# have the gate judge something else.
-def push-change [repo: path, ready: record] {
-  jj-at $repo git push --remote origin --change $ready.change | ignore
-  let pushed = (jj-lines $repo $"($ready.bookmark)@origin" 'commit_id' | get -o 0)
+# Push the judged commit as the change's gate ref, for the gate to judge
+# exactly what the mitigations judged, and check the knot holds it there.
+def push-change [root: string, ready: record] {
+  let ref = (gate-ref $ready.change)
+  ^git -C $root push --quiet --force origin $"($ready.sha):refs/heads/($ref)"
+  let pushed = (^git -C $root ls-remote origin $"refs/heads/($ref)" | str trim | split row "\t" | get -o 0)
   if $pushed != $ready.sha {
-    error make --unspanned { msg: $"($ready.bookmark) on the knot is ($pushed | default 'missing'), not the judged ($ready.sha | str substring 0..11); the change moved while delivering. Deliver it again." }
+    error make --unspanned { msg: $"($ref) on the knot is ($pushed | default 'missing'), not the judged ($ready.sha | str substring 0..11). Deliver it again." }
   }
 }
 
-# Once main holds the change, drop its push bookmark here and on the knot, so
-# no branch outlives the delivery. A failure only says so.
-def drop-change-bookmark [repo: path, bookmark: string] {
-  let dropped = (try {
-    jj-at $repo git fetch --remote origin | ignore
-    jj-at $repo bookmark delete $bookmark | ignore
-    jj-at $repo git push --remote origin --bookmark $bookmark | ignore
-    null
-  } catch {|err| $err.msg })
-  if $dropped != null {
-    print $"Could not delete ($bookmark): ($dropped | lines | last 1 | get -o 0 | default '')"
+# Once main holds the change, drop its gate ref and its push-* bookmark here
+# and on the knot, so no branch outlives the delivery. A failure only says
+# so.
+def drop-change-bookmark [repo: path, root: string, ready: record] {
+  for ref in [(gate-ref $ready.change) $ready.bookmark] {
+    let there = (^git -C $root ls-remote origin $"refs/heads/($ref)" | complete | get stdout | str trim)
+    if $there == "" { continue }
+    let gone = (^git -C $root push --quiet origin $":refs/heads/($ref)" | complete)
+    if $gone.exit_code != 0 {
+      print $"Could not delete ($ref): ($gone.stderr | str trim | lines | last 1 | get -o 0 | default '')"
+    }
   }
+  # jj forgets a tracked bookmark the knot no longer has.
+  try { jj-at $repo git fetch --remote origin | ignore } catch {|err| print $"Could not fetch after delivering: ($err.msg | lines | last 1 | get -o 0 | default '')" }
 }
 
 # The integration branch's head and main's, with main fetched first.
@@ -1167,7 +1174,7 @@ def --env main [
     error make { msg: $"($branch) does not contain origin/main; ($fix) before delivering." }
   }
   # A branch the gate does not run on would be pushed and then waited on
-  # until the timeout: the gate runs on jj's push-* bookmarks only.
+  # until the timeout: the gate runs on the gate/* refs deliveries push.
   if $ready == null and not (gate-runs-on $root $sha $branch) {
     error make { msg: $"The spindle's (gate-name) workflow does not run on ($branch); deliver a jj change with --rev instead." }
   }
@@ -1183,11 +1190,12 @@ def --env main [
     error make { msg: $"Not delivering ($short): ($failed | get id | str join ', ') failed. Fix what it names on the task's branch and deliver again." }
   }
   record-verdict $verdict pushing
-  print $"Pushing ($branch) at ($short)."
   if $ready == null {
+    print $"Pushing ($branch) at ($short)."
     ^git -C $root push --quiet origin $"($sha):refs/heads/($branch)"
   } else {
-    push-change $repo $ready
+    print $"Pushing (gate-ref $ready.change) at ($short)."
+    push-change $root $ready
   }
   let deadline = ((date now) + $timeout)
   let waiting_since = (date now)
@@ -1222,7 +1230,7 @@ def --env main [
   advance-local-main $root $sha
   print $"Delivered: main is now ($short)."
   mirror-main $root $sha
-  if $ready != null { drop-change-bookmark $repo $ready.bookmark }
+  if $ready != null { drop-change-bookmark $repo $root $ready }
   if "canary-first" in ($verdict.mitigations | get -o id | default []) {
     let problems = (wait-canaries $verdict.canaries $sha $started $deadline $poll)
     let outcome = { id: canary-first, ok: ($problems | is-empty), problems: $problems }

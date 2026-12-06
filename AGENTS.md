@@ -111,7 +111,7 @@
 - Avoid hostname conditionals. Add a typed profile field and a reusable aspect when a capability is genuinely shared.
 - The `master` aspect resolves host facts into behavior. Prefer extending a focused aspect over expanding a catch-all module.
 - Inspect the pinned Den API before using schema, aspect, policy, or output features: read it with the Nix MCP server's `flake-inputs` action (`type: ls` or `read`, `query: "den:PATH"`), which resolves the revision in `flake.lock`.
-- Every declared host must evaluate. A host whose `policy.criticality` is `disposable` evaluates in `remoteChecks`, which the spindle's nightly `remote-checks` workflow reports without blocking a landing, as do previews of a host with modules it has not adopted yet; every other host gates it through `checks`. Keep policy and aspect metadata machine-readable so affected hosts, risk, checks, and reviewer domains can be identified.
+- Every declared host must evaluate. A host whose `policy.criticality` is `disposable` evaluates in `remoteChecks`, which the spindle's `remote-checks` workflow reports without blocking a landing when started by hand, as do previews of a host with modules it has not adopted yet; every other host gates it through `checks`. Keep policy and aspect metadata machine-readable so affected hosts, risk, checks, and reviewer domains can be identified.
 - Do not silently alter boot, storage, filesystem, encryption, swap, or security configuration. These are high-risk changes and generated hardware files remain host-local.
 - Never put plaintext secrets in the repository or Nix store. Preserve encrypted inputs and recovery paths.
 - Switch the current system only through `system-switch` from delivered `main`: after a delivery as "Applying configuration" describes, or when the user asks. Never use `nixos-rebuild test` or another activation outside it. The canary's own deployment timer (`policy.autoDeploy`) switches homelab on its own, and enabling it for another host is a policy change for the user to request.
@@ -380,8 +380,8 @@ spindle's `gate` workflow builds.
   reaches hosts that cannot be worked out. Its verdict names the mitigations
   that run in its place. Before the push: `secret-recipients` (every age file
   is declared and encrypted to exactly its declared keys), `gate-guarantees`
-  (the `gate` workflow still runs on every push of jj's `push-*` bookmarks
-  and builds `gateChecks`), `boot-rollback` (a changed host's
+  (the `gate` workflow still runs on every push of the `gate/*` refs
+  deliveries push, and builds `gateChecks`), `boot-rollback` (a changed host's
   boot menu keeps earlier generations), and `classifier-stricter` (the
   changed classifier judges the delivery too). After `main` moves:
   `canary-first`, which waits until homelab has staged the commit and made
@@ -414,13 +414,16 @@ spindle's `gate` workflow builds.
   pushes; nothing builds, gates, or merges there.
 - The Tangled spindle on homelab is the gating CI. Its `gate` workflow
   (`.tangled/workflows/gate.yml`) builds `gateChecks.x86_64-linux` on every
-  push of a `push-*` bookmark (what `jj git push --change` makes) and on
-  pull requests, one run at a time, in a microVM that reads
-  homelab's cache and imports what it builds into homelab's store, which
-  homelab's cache serves to asus. `checkmate.yml` checks formatting beside
-  it, and `remote-checks.yml` builds `remoteChecks` (the headless system,
-  the desktop system, the desktop's primary home, disposable hosts) nightly;
-  both report and gate nothing. asus's system and full home and homelab's
+  push of a `gate/*` ref, which only a delivery pushes, and on pull
+  requests, one run at a time, in a microVM that reads homelab's cache and
+  imports what it builds into homelab's store, which homelab's cache serves
+  to asus. A push for review, or a change waiting to be delivered, runs no
+  gate. (It still runs on `push-*` until every host's `luvus-deliver`
+  pushes `gate/*`.) `checkmate.yml` checks formatting on pull requests, and
+  `remote-checks.yml` builds `remoteChecks` (the headless system, the
+  desktop system, the desktop's primary home, disposable hosts); both run
+  only when started by hand on the Pipelines page, so nothing report-only
+  takes the gate's slot, and both report and gate nothing. asus's system and full home and homelab's
   system gate delivery through `gateChecks`: a closure that fails to build,
   homelab-only packages included, stops at the gate rather than at the
   switch or the canary, and the switch after a delivery finds it already
