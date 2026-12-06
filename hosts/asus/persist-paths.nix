@@ -148,6 +148,7 @@
       ".config/metavr"
       ".config/microsoft-edge"
       ".config/nautilus"
+      ".config/news-flash"
       ".config/newsboat"
       ".config/ngrok"
       ".config/niri"
@@ -208,6 +209,8 @@
         mode = "0700";
       }
       ".local/share/nautilus"
+      # Newsflash's feeds, articles, and read state.
+      ".local/share/news-flash"
       ".local/share/nix"
       ".local/share/nix-inspect"
       ".local/share/nushell"
