@@ -21,7 +21,6 @@ let
   cfg = config.dotfiles.rex;
   rex = lib.getExe config.programs.rex.package;
   rexAttach = inputs.rex-attach.packages.${pkgs.stdenv.hostPlatform.system}.default;
-  jq = lib.getExe pkgs.jq;
 
   # What `rex skill setup` installs, generated from the package at build time
   # so it follows Rex upgrades. Setup needs no server, network, or runtime
@@ -81,20 +80,33 @@ let
         chmod +x $out/codex/session-start
       '';
 
-  # The server's init.lua, kept in the store and named by REX_CONFIG rather
-  # than linked into ~/.config/rex. It loads nurx's `nurx_pick` action (which
-  # stays idle until a Rex app connects to answer rex.ui prompts), any extra
-  # Lua modules contributed by sibling modules (such as rex-notebooks'
-  # `marimo_host_record` action), and rex-hx's Lua snippet when Helix's plugin
-  # is enabled.
+  # The server's init.lua, shipped in the user profile (`home.profileDirectory`)
+  # and named by REX_CONFIG rather than linked into ~/.config/rex. Because
+  # rex.service uses X-SwitchMethod=keep-old, a stable profile path lets
+  # `rex config reload` pick up new rex.host entries, actions, and Lua modules
+  # live without restarting the server or dropping sessions. It loads nurx's
+  # `nurx_pick` action (which stays idle until a Rex app connects to answer
+  # rex.ui prompts), any extra Lua modules contributed by sibling modules (such
+  # as rex-notebooks' `marimo_host_record` action), declared fleet hosts, and
+  # rex-hx's Lua snippet when Helix's plugin is enabled.
   rexHx = lib.attrByPath [ "programs" "rex-hx" ] { enable = false; } config;
+  hostLines = lib.mapAttrsToList (
+    label: endpoint:
+    "rex.host{ label = ${builtins.toJSON label}, endpoint = ${builtins.toJSON endpoint} }"
+  ) cfg.hosts;
   initLua = pkgs.writeText "rex-init.lua" (
     lib.concatMapStringsSep "\n" (file: ''dofile("${file}")'') (
       [ "${inputs.nu-rex-integration}/nurx.lua" ] ++ cfg.initLuaFiles
     )
     + "\n"
+    + lib.optionalString (hostLines != [ ]) (lib.concatStringsSep "\n" hostLines + "\n")
     + lib.optionalString rexHx.enable (rexHx.generated.rexInitSnippet + "\n")
   );
+  profileConfig = "etc/xdg/rex/init.lua";
+  configPath = "${config.home.profileDirectory}/${profileConfig}";
+  initLuaPkg = pkgs.runCommandLocal "rex-init-lua" { } ''
+    install -Dm444 ${initLua} "$out/${profileConfig}"
+  '';
 in
 {
   imports = [
@@ -123,10 +135,11 @@ in
       homelab = "https://homelab.example.ts.net:7297";
     };
     description = ''
-      Other Rex servers to reach by label, as in `rex -S homelab ls`. Rex
-      keeps hosts as runtime state on the account's home server, so
-      activation adds each missing label there and leaves an existing one
-      alone, and `rex hosts edit` keeps working.
+      Other Rex servers to reach by label, as in `rex -S homelab ls`. Each
+      entry becomes a `rex.host` declaration in Rex's generated `init.lua`,
+      applied live on activation via `rex config reload`; runtime overrides
+      from `rex hosts edit` (`hosts.put`) still take precedence without
+      touching `init.lua`.
     '';
   };
 
@@ -139,10 +152,10 @@ in
     };
     services.rex = {
       enable = true;
-      environment.REX_CONFIG = "${initLua}";
+      environment.REX_CONFIG = configPath;
     };
     # `rex config check` and other CLI reads of the config find the same file.
-    home.sessionVariables.REX_CONFIG = "${initLua}";
+    home.sessionVariables.REX_CONFIG = configPath;
 
     # Claude Code reads the skill from ~/.claude/skills and its hooks from a
     # plugin, since it rewrites settings.json at runtime. Codex and OpenCode
@@ -172,30 +185,29 @@ in
       ];
     };
 
-    # After the switch's own units start, so the server is normally up; when
-    # it is not, the hosts wait for the next activation.
-    home.activation.rexHosts = lib.mkIf (cfg.hosts != { }) (
-      lib.hm.dag.entryAfter [ "reloadSystemd" ] ''
-        if known=$(${rex} --autostart=false hosts list --json 2>/dev/null); then
-          for entry in ${
-            lib.escapeShellArgs (lib.mapAttrsToList (label: endpoint: "${label}=${endpoint}") cfg.hosts)
-          }; do
-            label=''${entry%%=*}
-            endpoint=''${entry#*=}
-            if ! ${jq} --exit-status --arg label "$label" \
-              'any(.hosts[]; .host.label | ascii_downcase == ($label | ascii_downcase))' \
-              <<<"$known" >/dev/null; then
-              run ${rex} --autostart=false hosts add "$label" "$endpoint" \
-                || warnEcho "rex: could not add host $label ($endpoint)"
-            fi
-          done
-        else
-          warnEcho "rex: the Rex server is not running, so hosts were not added: ${lib.concatStringsSep ", " (lib.attrNames cfg.hosts)}"
-        fi
-      ''
-    );
+    # Reload a running server after the profile and systemd units update so new
+    # rex.host entries and Lua modules take effect without restarting
+    # rex.service.
+    home.activation.rexConfigReload = lib.hm.dag.entryAfter [ "installPackages" "reloadSystemd" ] ''
+      if ${rex} --autostart=false api call server.version >/dev/null 2>&1; then
+        run ${rex} --autostart=false config reload \
+          || warnEcho "rex: could not reload configuration"
+      fi
+    '';
 
-    home.packages = [ rexAttach ];
+    home.packages = [
+      rexAttach
+      initLuaPkg
+    ];
+
+    dotfiles.retiredHomeFiles = [ ".config/rex/init.lua" ];
+    dotfiles.tooling.checks.rex-config = pkgs.runCommandLocal "rex-config-check" { } ''
+      export HOME="$TMPDIR/home"
+      export REX_RUNTIME_DIR="$TMPDIR/run"
+      mkdir -p "$HOME" "$REX_RUNTIME_DIR"
+      ${rex} --autostart=false config check ${initLua}
+      touch "$out"
+    '';
 
     dotfiles.nixpkgsWatch.rex-attach = {
       inherit (rexAttach) version;
