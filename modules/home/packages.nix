@@ -179,6 +179,7 @@ in
     nixOtel
     cachix
     wland
+    (callPackage ./yeda-package.nix { })
     inputs.xs.packages.${pkgs.stdenv.hostPlatform.system}.default
     (import ../programs/desktop/ai-usagebar-package.nix { inherit inputs pkgs; })
     (import ../tooling/ai/claude/fieldnotes-package.nix { inherit inputs lib pkgs; })
@@ -203,6 +204,11 @@ in
       inherit (wland) version;
       repo = "pithings/wland";
       reason = "replace wland, the release tarball modules/home/packages.nix wraps, with pkgs.wland";
+    };
+    yeda = {
+      inherit (pkgs.callPackage ./yeda-package.nix { }) version;
+      repo = "yuvve/yeda";
+      reason = "replace modules/home/yeda-package.nix, the release binary it patches, with pkgs.yeda in modules/home/packages.nix";
     };
     ai-usagebar.reason = "replace modules/programs/desktop/ai-usagebar-package.nix (the ai-usagebar input's package, with sqlite added, tests skipped, and libsecret + antigravity-cli wrapped into PATH) with pkgs.ai-usagebar, and drop the ai-usagebar input";
   };
