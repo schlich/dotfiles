@@ -296,6 +296,45 @@ well:
   `source $"($S)/check.nu"`. Its bindings persist just as inline code's do,
   and the file gets its own readable card.
 
+Write the code under the title so a reader follows it top to bottom without
+running it in their head:
+
+- Put each pipeline stage on its own line, starting with `|`, as soon as a
+  pipeline has more than two or three stages.
+- Name a value with `let` when it is used twice or the step means something,
+  such as `let lock = open flake.lock | from json`, rather than nesting it in
+  parentheses inside a longer pipeline.
+- Name closure parameters for what they hold, `{|pr| $pr.number}` or
+  `{|host| ...}`, not `x` or `it`; a one-step closure can use `$in`.
+- Reach for a structured command before parsing text: `where`, `select`,
+  `rename`, `update`, `group-by`, `transpose`, `parse '{key}={value}'`,
+  `detect columns`, and built-ins such as `ps`, `sys`, `ls`, and `http get`.
+  Use `where` to filter, not `each` with an `if`.
+- Add `complete` only when the exit code or stderr matters; `^cmd | from json`
+  is enough when it does not. When it matters, keep the branch visible:
+  `let r = ^cmd | complete`, then `if $r.exit_code != 0 { ... }`.
+- Put `try`, `get -o`, and `default` only on the stage that can actually
+  fail or lack a field, not on every step as a precaution.
+
+For example, rather than
+
+```nu
+^nix flake metadata --json path:. | complete | get stdout | from json | get locks.nodes | transpose k v | each {|x| {name: $x.k, rev: ($x.v.locked?.rev? | default "" | str substring 0..7)}} | where rev != ""
+```
+
+write
+
+```nu
+# Short revs of every locked flake input
+open flake.lock | from json
+| get nodes
+| transpose input node
+| where node.locked?.rev? != null
+| select input node.locked.rev
+| rename input rev
+| update rev { str substring 0..7 }
+```
+
 The Monitor tool's card shows its command the same way. Start that command
 with a `# comment` title line too, and keep the logic out of it: call plain
 `watch-job LOG` rather than writing a poll loop, `tail -f`, or a `grep`
