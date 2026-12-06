@@ -3,6 +3,9 @@
 # Datastar to morph. All state lives here; the page holds only the
 # interaction signals (mode, selected row, zoom, follow, log).
 use http-nu/html *
+# A job's record, whether its owner still runs, and its outcome, as watch-job
+# reads them, so the timeline and the Monitor agree.
+use ../watch-job/job-files.nu [job-record owner-state job-result]
 
 # nixos-switch-main's staged-switch log; CI_TRACE_DEPLOY names another, and
 # an empty one leaves it out.
@@ -28,8 +31,6 @@ export def roots []: nothing -> list<string> {
 
 # ---- jobs ----------------------------------------------------------------
 
-def alive [pid: any]: nothing -> bool { $pid != null and ($"/proc/($pid)" | path exists) }
-
 # A stale job with no owner or outcome on record: done when every phase it
 # reported closed, failed when any phase's last report failed.
 def inferred [status: string]: nothing -> string {
@@ -39,36 +40,36 @@ def inferred [status: string]: nothing -> string {
 }
 
 # What a job's files say about it: what it runs, where, and how it stands.
-# Mirrors watch-job.nu's job-record and result.
+# A `job-log` job is read as watch-job reads it (job-files.nu); an earlier ci
+# MCP job (`DIR/log` beside `meta.json` and `exit`) and the staged-switch log
+# are read here.
 export def job-info [status: string]: nothing -> record {
   let log = ($status | str replace --regex '\.status\.jsonl$' '')
   let file = (ls $status | first)
   let meta_file = ($log | path dirname | path join meta.json)
-  let record_file = $"($log).job.nuon"
-  let done_file = $"($log).done.nuon"
   let exit_file = ($log | path dirname | path join exit)
   let ci = ($log | path basename) == log and ($meta_file | path exists)
   let job = if $ci {
     let m = (open $meta_file)
-    { task: ($m.args? | default [] | prepend ci | str join ' '), cwd: $m.workspace?, started: $m.started?, pid: $m.pid? }
-  } else if ($record_file | path exists) {
-    let m = (try { open $record_file } catch { {} })
-    { task: ($m.task? | default ($log | path basename)), cwd: $m.cwd?, started: $m.started?, pid: $m.pid? }
+    { task: ($m.args? | default [] | prepend ci | str join ' '), cwd: $m.workspace?, started: $m.started?, pid: $m.pid?, topic: $m.topic?, rex: null }
   } else if (is-deploy $status) {
-    { task: 'nixos-switch-main (staged switches)', cwd: null, started: null, pid: null }
+    { task: 'nixos-switch-main (staged switches)', cwd: null, started: null, pid: null, topic: null, rex: null }
   } else {
-    { task: ($log | path basename), cwd: null, started: null, pid: null }
+    job-record $log
   }
-  let outcome = if ($done_file | path exists) {
-    try { open $done_file } catch { {} }
-  } else if $ci and ($exit_file | path exists) {
-    { exit_code: (open --raw $exit_file | str trim | into int) }
-  } else { null }
+  let outcome = if $ci {
+    if ($exit_file | path exists) { { exit_code: (open --raw $exit_file | str trim | into int) } } else { null }
+  } else {
+    try { job-result $log } catch { {} }
+  }
   let mtime = (ms $file.modified)
+  # Only a job that names its owner can be asked whether it still runs; one
+  # with no record is judged by how recently it reported, then its phases.
+  let owned = $job.pid != null or $job.rex?.block? != null
   let state = if $outcome != null {
     if $outcome.exit_code? == 0 { 'done' } else { 'failed' }
-  } else if $job.pid != null {
-    if (alive $job.pid) { 'running' } else { 'lost' }
+  } else if $owned {
+    if (owner-state $job).alive { 'running' } else { 'lost' }
   } else if ((now-ms) - $mtime) < 600_000 { 'running' } else { inferred $status }
   let name = if $ci { $log | path dirname | path basename } else if (is-deploy $status) { 'nixos-switch-main' } else { $log | path basename }
   $job | merge {

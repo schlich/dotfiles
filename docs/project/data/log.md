@@ -10,6 +10,9 @@ to the current day's group.
   `luvus-deliver`'s nixbot path are gone, so the spindle's `gate` is the only
   gate and GitHub only mirrors `main` ([cutover
   plan](plans/20261205-tangled-forge.md)).
+- **Tooling**: `watch-job` and `ci-trace` share one reader of a job's record,
+  owner, and outcome (`scripts/watch-job/job-files.nu`, t135), so ci-trace asks
+  Rex whether a job's runner lives, as the Monitor does.
 - **Tooling**: Added `ci-trace` (t134), a live trace timeline of every job's OSC
   7501 status reports, served by http-nu as a Datastar app ([Live trace timeline
   of jobs](features/ci/ci-trace-live.md)).

@@ -70,38 +70,9 @@
 # and a Monitor re-armed after its timeout resumes where the last one stopped
 # instead of repeating earlier events.
 
-# The job's owner, whose death without a result means the job was lost, its
-# cross.stream topic, and what the JOB line says about it: what `job-log`
-# recorded in `LOG.job.nuon`.
-def job-record [log: path]: nothing -> record {
-  let record = $"($log).job.nuon"
-  let job = if ($record | path exists) { open $record } else { {} }
-  {
-    pid: $job.pid?
-    topic: $job.topic?
-    task: ($job.task? | default ($log | path basename))
-    cwd: $job.cwd?
-    started: (try { $job.started | into datetime } catch { null })
-    rex: $job.rex?
-  }
-}
-
-# Whether the job's owner still runs. A job in a Rex terminal asks Rex,
-# whose server may see a pid this sandbox cannot, and learns how its
-# runner ended when it ended without a result. Otherwise, and whenever Rex
-# cannot tell, the owner's pid decides.
-def owner-state [job: record]: nothing -> record {
-  if $job.rex?.block? != null and (which rex | is-not-empty) {
-    let waited = (try { ^rex wait -s ($job.rex.session? | default jobs) --for 1ms --json --autostart=false $job.rex.block | complete } catch { null })
-    if $waited != null {
-      if ($waited.stdout | str trim | is-not-empty) {
-        return { alive: false, ended: (try { $waited.stdout | from json } catch { {} }) }
-      }
-      if $waited.stderr =~ 'timed out' { return { alive: true } }
-    }
-  }
-  { alive: ($job.pid == null or ($"/proc/($job.pid)" | path exists)) }
-}
+# The job's record, whether its owner still runs, and its outcome: shared
+# with ci-trace, so the two agree on running, done, and lost.
+use job-files.nu [job-record owner-state job-result]
 
 # The DONE line of a job whose owner ended without writing its result.
 def lost-line [job: record, state: record]: nothing -> string {
@@ -120,11 +91,6 @@ def job-line [job: record]: nothing -> string {
     (if $job.cwd != null { $job.cwd | path basename })
     (if $job.started != null { $"since ($job.started | format date '%H:%M')" })
   ] | compact | str join ' · ' | $"JOB: ($in)"
-}
-
-def result [log: path] {
-  let done = $"($log).done.nuon"
-  if ($done | path exists) { open $done } else { null }
 }
 
 # The complete lines `file` gained past byte `offset`, and the offset after
@@ -303,7 +269,7 @@ def main [
       # reads as finished rather than lost.
       let owner = (owner-state $job)
       let alive = $owner.alive
-      let outcome = (result $log)
+      let outcome = (job-result $log)
       # A job that is over writes nothing more, so its last line counts even
       # without a newline.
       let final = $outcome != null or not $alive
