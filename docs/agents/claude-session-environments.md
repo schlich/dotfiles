@@ -19,10 +19,11 @@ the MCP servers, hooks and skills Home Manager installs.
 The default for this repository. The session has every MCP server, hook and
 skill that `modules/tooling/ai/` installs, the Nix dev shell, the browser
 pane, the luvus server and inline approval for privileged commands, so it
-can run the luvus gate, `luvus-deliver` and `system-switch`.
+can run the gate's checks, `luvus-deliver` and `system-switch`.
 
 It ends when the laptop sleeps or shuts down, and long builds load the
-laptop. Concurrent tasks need their own worktrees (`luvus task start`).
+laptop. Concurrent topics need their own jj workspaces (AGENTS.md,
+"Version control").
 
 ## Remote Control
 
@@ -46,9 +47,9 @@ gate runs without the laptop.
 It only has what that host installs: its Claude configuration, plugins and
 MCP servers must be deployed there declaratively, and the homelab still has
 orphaned Home Manager links from August. It needs its own checkout and
-GitHub credentials. homelab runs its own luvus board, separate from asus's:
-its autopilot merges and delivers the tasks finished there, while a task
-shipped on asus delivers itself (AGENTS.md, "Delivery"). It can build the
+knot credentials. A change finished there is delivered like one on asus,
+with `luvus-deliver --rev` or by pushing it with the `Deliver: auto`
+trailer for homelab's autodeliver (AGENTS.md, "Delivery"). It can build the
 `asus` closure but must not
 activate it; switching the laptop remains a local, manual step. Local-only
 features such as the browser pane and Claude in Chrome do not apply.
@@ -64,9 +65,9 @@ pushed to the cloud.
 
 It is the weakest fit here:
 
-- It works from GitHub and produces a Git branch, but it cannot reach this
-  machine's luvus server, which merges tasks into `luvus/integration`, so
-  `AGENTS.md` rules it out for this repository.
+- It works from GitHub, a read-only mirror here, and cannot reach the
+  tailnet-only Tangled knot that delivery pushes to, so `AGENTS.md` rules it
+  out for this repository.
 - It lacks the Home Manager MCP servers, hooks and Nushell unless a setup
   script installs them, and network access is restricted.
 - It cannot activate anything on a real host.

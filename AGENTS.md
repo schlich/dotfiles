@@ -121,8 +121,8 @@ Repository checks are `nix fmt` and `nix flake check --no-build path:.`. The
 flake checks evaluate the workstation and headless systems, and `remoteChecks`
 build them, so build either only when explicitly requested because they are
 expensive; `nix-fast-build --skip-cached --flake path:.#checks.x86_64-linux`
-runs the flake checks, and `path:.#gateChecks.x86_64-linux` the set the luvus
-quality gate and the spindle's `gate` workflow build.
+runs the flake checks, and `path:.#gateChecks.x86_64-linux` the set the
+spindle's `gate` workflow builds.
 `nixos-rebuild switch` is never an agent validation step.
 
 ### Workarounds for nixpkgs
@@ -244,22 +244,21 @@ quality gate and the spindle's `gate` workflow build.
 
 ### Version control
 
-- This repository is gated, merged, and delivered as Git branches, driven by
-  luvus, and its changes are made with jj. `ci` is set aside here; it stays
-  installed for other repositories, so its rules do not apply in this one.
-  `dotfiles.tooling.gitWorkflowRepos` lists it, so the jj write guard also
-  allows Git writes here and in its worktrees, and ci's context-status hooks
+- This repository's changes are made, gated, and delivered as jj changes:
+  each is pushed to the Tangled knot as its `push-*` bookmark, the spindle
+  gates that exact commit, and `luvus-deliver --rev` fast-forwards `main` to
+  it. No luvus task, branch, or `luvus/integration` merge is involved. `ci` is
+  set aside here; it stays installed for other repositories, so its rules do
+  not apply in this one. `dotfiles.tooling.gitWorkflowRepos` lists it, so the
+  jj write guard also allows Git writes here, and ci's context-status hooks
   leave its sessions alone.
-- One task, one branch, one worktree. Start a task from the luvus
-  orchestration board (`Ctrl+Space o`, or `luvus task add` and then
-  `luvus task start ID --agent AGENT`), which creates a worktree on its own
-  branch (`luvus/tID`) under `~/.luvus/worktrees/`, or with
-  `luvus worktree create BRANCH` for work outside the board. The repository
-  is colocated with jj, so luvus-jj's worktree provider (`tools/luvus-jj.nu`)
-  makes that worktree a jj workspace too, named after the branch
-  (`luvus-tID`), with the branch as a bookmark. Work only in the worktree
-  your task owns; never make a task's edits in the `~/Nix/dotfiles` main
-  checkout, which other sessions share.
+- One topic, one jj workspace. Make it on `trunk()`, beside the checkout,
+  never inside it (`path:.` would copy it into every build):
+  `jj git fetch`, then
+  `jj workspace add --colocate --name NAME --revision 'trunk()' ~/Nix/.workspaces/dotfiles/NAME`
+  from the checkout. Work only in the workspace your topic owns; never edit
+  the `~/Nix/dotfiles` main checkout, which other sessions share. Once the
+  topic is delivered, `jj workspace forget NAME` and delete its directory.
 - A Tangled issue is worked with `luvus-issue RKEY` (the issue's record
   key, the last segment of its URL, or the URL itself): it reads the issue
   from the knot, makes the colocated jj workspace `issue-RKEY` on `trunk()`
@@ -275,98 +274,76 @@ quality gate and the spindle's `gate` workflow build.
   then delete its directory) to make room. Nothing is written back to
   Tangled: its changes end with `Refs: URL`, and the owner closes the issue
   once they are delivered.
-- A task's workspace starts on `luvus/integration` when that holds
-  `trunk()` (`main@origin`), so it sees the tasks merged before it, and
-  otherwise on `trunk()`, as of the last fetch. Before the first edit, run
-  `jj git fetch`; if `trunk()` moved and the task has no changes yet, start
-  over on it with `jj new 'trunk()'`, or with `jj new luvus/integration`
-  when the task needs work merged there but not yet delivered.
-- Give each task the file globs it will touch (`--paths`), so luvus's path
-  leases keep two tasks off the same files, and its dependencies (`--deps`)
-  when it needs another task's work first.
-- Make the task's changes with jj, in small changes with concise,
+- Make the topic's changes with jj, in small changes with concise,
   descriptive messages (`jj commit -m`, `jj describe -m`), and reshape them
-  with `jj split`, `jj squash`, `jj absorb`, or `jj undo` as needed. luvus
-  gates and merges the task's Git branch, which jj does not move by itself:
-  `luvus-jj sync` points it at the workspace's latest change, finishing a
-  described working copy first and refusing undescribed or conflicted
-  changes, and each task's gate runs it first. Git still works in the
-  workspace as a fallback. Do not rewrite commits that `luvus/integration`
-  or another branch already contains, and never push `main` directly.
-- Before finishing, check the branch's diff for mixed deliverables, and split
-  unrelated work into separate tasks rather than carrying it in one branch.
+  with `jj split`, `jj squash`, `jj absorb`, or `jj undo` as needed. A
+  dependent change stacks on the one it needs; independent ones are
+  siblings on `trunk()`. Do not rewrite commits another bookmark already
+  holds, and never push `main` directly.
+- Once `trunk()` holds your working copy's change, as it does right after a
+  delivery, run `jj new 'trunk()'` before editing again. jj puts edits on an
+  immutable change into a new undescribed change, and describing or
+  delivering the change you meant instead delivers it empty (as
+  `bd1cc529` was on 2026-12-05). Check every jj command's exit status in
+  scripts rather than discarding it.
+- Before finishing, check the topic's diff for mixed deliverables, and split
+  unrelated work into separate changes or topics.
 - Six at a time (`github:schlich/honeycomb`). The repository holds at most six
-  open topics (branches `main` does not hold yet), six task worktrees, six
-  open tasks on the board, and six luvus workspaces open in its checkouts; a
-  branch runs at most six commits ahead of `main` before it is delivered or
-  split. The limits are this repository's own: other projects' tasks and
-  workspaces do not count against them. Run `honeycomb comb` before
-  starting a task. When a count is at six or more, do not start another on
-  your own initiative: finish, park, or drop one first. When the user asks
-  for the new task anyway, start it and say in the first reply which counts
-  are over.
+  open topics (changes `main` does not hold yet) and six workspaces, and a
+  stack runs at most six changes before it is delivered or split. The limits
+  are this repository's own: other projects' do not count against them. Run
+  `honeycomb comb` before starting a topic. When a count is at six or more,
+  do not start another on your own initiative: finish, park, or drop one
+  first. When the user asks for the new topic anyway, start it and say in
+  the first reply which counts are over.
 - The three ways to move through the repository stay apart: between topics
-  (left and right), along one topic's commits (up and down), and into a
-  commit's files or out to the other worktrees (in and out).
-- The jj workspaces under `.jj-workspaces/` and their topics predate the
-  move to luvus. Leave them alone unless the user asks: they hold earlier
-  work, some of it the user's.
+  (left and right), along one topic's changes (up and down), and into a
+  change's files or out to the other workspaces (in and out).
+- The jj workspaces under `.jj-workspaces/` and `~/.luvus/worktrees/`, and
+  their topics, predate this flow. Leave them alone unless the user asks:
+  they hold earlier work, some of it the user's. One still open can be
+  delivered with `luvus-deliver --rev` from its own workspace.
 
 ### Delivery
 
-- A task's quality gate is the repository's `gateChecks`: the flake checks
-  plus the system and home asus switches to after a delivery and the
-  homelab system its canary timer stages. Create tasks
-  with `--gate "luvus-jj sync && nix-fast-build --skip-cached --no-nom --eval-workers 3 --eval-max-memory-size 3072 --flake path:.#gateChecks.x86_64-linux"`,
-  or `--gate "luvus-jj sync && prek run --all-files"` for documentation-only
-  work. luvus runs the gate with `sh` in the task's worktree, so a task
-  cannot pass with its branch behind its workspace. The
-  worker limits keep evaluation within asus's memory: with the default
-  eight workers, the two closures pushed one gate past 10 GiB. Let a
-  failing gate run to the end: it reports every failed attribute at once,
-  so one round of fixes covers them all.
-  `luvus task done ID` runs it; a failure holds the task at `review` with the
-  output saved on the task. Run `prek run --all-files` before marking a task
-  done either way.
-- `luvus task merge ID` merges a done task's branch into `luvus/integration`
-  in luvus's own integration worktree, one task at a time. A conflict aborts
-  the merge and marks the task `blocked`: in the task's workspace, rebase it
-  onto the integration branch (`jj rebase -b @ -d luvus/integration`),
-  resolve the conflicts jj records, rerun the gate, and merge again.
-  Resolve conflicts automatically when the intended result is clear; preserve
-  the changes from both sides and rerun the relevant checks. Ask only when
-  resolving the conflict requires a product decision or unclear intent.
-- `luvus-deliver` delivers `luvus/integration` to `main`. It first works
-  out the delivery's risk, which `luvus-deliver risk` previews: from Den,
-  which hosts each changed file reaches, and from the paths it changes.
-  Then it pushes the branch to the knot, waits for the spindle's `gate`
-  workflow to succeed on that exact commit, fast-forwards `main` to it, and
-  pushes `main` to the GitHub mirror. Tangled has no branch protection, so
+- The quality gate is the repository's `gateChecks`: the flake checks plus
+  the system and home asus switches to after a delivery and the homelab
+  system its canary timer stages. The spindle runs it on the commit a
+  delivery pushes; nothing else gates. Run `prek run --all-files` in the
+  workspace before delivering, and, for a change that could break a build,
+  the cheap checks it touches with `nix build --no-link -L --keep-going 'path:.#gateChecks.x86_64-linux.NAME'` first: a failed gate costs a
+  quarter of an hour. Running all of `gateChecks` locally needs
+  `nix-fast-build --skip-cached --no-nom --eval-workers 3 --eval-max-memory-size 3072 --flake path:.#gateChecks.x86_64-linux`
+  as a `job-log` job with `--memory-max 10G`; with the default eight
+  workers, the two closures pushed one build past 10 GiB.
+- `luvus-deliver --repo WORKSPACE --rev REV` delivers a jj change and the
+  stack beneath it. It first works out the delivery's risk, which
+  `luvus-deliver risk` previews: from Den, which hosts each changed file
+  reaches, and from the paths it changes. It rebases the stack onto
+  `trunk()` when needed, refusing a stack with commits another bookmark
+  holds, undescribed changes, or conflicts; pushes it as the change's
+  `push-*` bookmark; waits for the spindle's `gate` workflow to succeed on
+  that exact commit; fast-forwards `main` to it; pushes `main` to the GitHub
+  mirror; and deletes the bookmark. Tangled has no branch protection, so
   `luvus-deliver` is what guards `main`: never push `main` by hand, never
   force-push to the knot, and never merge a pull request on tangled.org
-  (`docs/delivery/tangled.md`). It waits for homelab to build, so run it as a `job-log` job, which runs
-  in a Rex terminal and survives a harness restart as long as its closure
-  names no session variable (`job-log LOG --cwd DIR { luvus-deliver }`;
-  the result's `mode` is `rex`). When
-  `luvus/integration` no longer contains `origin/main`, merge `origin/main`
-  into it first.
-- `luvus-deliver --repo WORKSPACE --rev REV` delivers a jj change and the
-  stack beneath it without a luvus branch: it rebases the stack onto
-  `trunk()` when needed, pushes it as the change's `push-*` bookmark for the
-  gate, and deletes that bookmark once `main` holds it. It refuses a stack
-  with commits another branch holds, undescribed changes, or conflicts; the
-  risk verdict, mitigations, gate wait, and mirror are the same.
-- Gating, merging, and delivering run themselves; the user has authorized
-  this standing path, so a finished task needs no request to deliver it.
-  From a finished worktree, run `luvus-ship --task ID` as a `job-log` job,
-  adding `--memory-max 10G` so its gate build cannot push asus out of memory:
-  it runs prek, `luvus-jj sync`, and the gate, merges exactly the commit
-  the gate passed into `luvus/integration` (aborting on a conflict), and
-  marks the task done with a note naming both commits. It then delivers on
-  every host, since nothing else delivers `luvus/integration` any more: it
-  merges `origin/main` in when needed and runs `luvus-deliver`
-  (`--merge-only` stops after the merge). A failure stops it with the step
-  and what to fix; rerun it afterwards.
+  (`docs/delivery/tangled.md`). It waits for homelab to build, so run it as
+  a `job-log` job, which runs in a Rex terminal and survives a harness
+  restart as long as its closure names no session variable
+  (`job-log LOG --cwd DIR { luvus-deliver --repo DIR --rev REV }`; the
+  result's `mode` is `rex`). Without `--rev` it delivers a Git branch, which
+  it refuses unless the gate runs on that branch.
+- Gating and delivering run themselves; the user has authorized this
+  standing path, so a finished change needs no request to deliver it.
+  Deliver it either way: from the workspace with `luvus-deliver --rev`, or
+  by giving its top change the trailer `Deliver: auto` and pushing it with
+  `jj git push --change REV`, for homelab's autodeliver (below). A failed
+  gate or mitigation stops the delivery and names what to fix; fix it in
+  the change and deliver again. A gate that ends "step context canceled"
+  was cut short (the spindle restarted), not failed: deliver again.
+  Resolve conflicts automatically when the intended result is clear;
+  preserve the changes from both sides and rerun the relevant checks. Ask
+  only when resolving one needs a product decision or the intent is unclear.
 - On the host with `services.luvusDeliver` (homelab), autodeliver
   (`tools/autodeliver.nu`, `dotfiles.autodeliver`) delivers jj changes that
   opt in: every two minutes its timer fetches, and a change pushed with
@@ -386,49 +363,49 @@ quality gate and the spindle's `gate` workflow build.
   `system-switch --with-home`, run when the user asks or after a delivery
   an agent on asus made.
 - A user request to publish or deliver authorizes the whole path: gate,
-  merge, `luvus-deliver`, and the switch "Applying configuration" describes.
+  `luvus-deliver`, and the switch "Applying configuration" describes.
   A high-risk delivery never waits for the owner. It changes `secrets/`,
   `hosts/`, the spindle's workflows, or the classifier itself, reaches several hosts
   through configuration `den/model/policy.nix` rates high or critical, or
   reaches hosts that cannot be worked out. Its verdict names the mitigations
   that run in its place. Before the push: `secret-recipients` (every age file
   is declared and encrypted to exactly its declared keys), `gate-guarantees`
-  (the `gate` workflow still runs on every push of `luvus/integration` and
-  of jj's `push-*` bookmarks, and builds `gateChecks`), `boot-rollback` (a changed host's
+  (the `gate` workflow still runs on every push of jj's `push-*` bookmarks
+  and builds `gateChecks`), `boot-rollback` (a changed host's
   boot menu keeps earlier generations), and `classifier-stricter` (the
   changed classifier judges the delivery too). After `main` moves:
   `canary-first`, which waits until homelab has staged the commit and made
   it its boot default. A failed mitigation fails the delivery like a failed
-  check: fix it on a task branch and deliver again. When `canary-first`
+  check: fix it in the change and deliver again. When `canary-first`
   fails, `main` has moved, but switch no other host to it; fix forward. Each
   verdict and its mitigations' outcomes are kept in
   `~/.local/state/luvus-deliver/risk.jsonl` for review after landing, and a
-  high-risk landing sends a desktop notification. A failed gate, CI run,
-  mitigation, or unresolved merge conflict stops delivery and is reported.
+  high-risk landing sends a desktop notification. A failed gate,
+  mitigation, or unresolved conflict stops delivery and is reported.
 - Once `main` moves, `luvus-deliver` runs `honeycomb prune --yes` itself: it
-  deletes every branch `main` holds with its worktree and jj workspace,
-  removes worktrees left on no branch at a delivered commit, and releases
-  the leases finished tasks still hold. It keeps a worktree with uncommitted
-  work, or one a live agent or open task uses, and says which it kept; finish
-  or discard those by hand. `honeycomb prune` lists what is left at any
-  time. `honeycomb comb` also counts stray changes: jj changes off `main`
-  that no bookmark or workspace leads to, such as a commit made in the shared
-  checkout. Give each a task or abandon it; never leave one. Then offer to archive the session
+  deletes every branch `main` holds with its worktree and jj workspace and
+  removes worktrees left on no branch at a delivered commit. It keeps one
+  with uncommitted work or that a live agent uses, and says which it kept;
+  a delivery started inside the topic's own workspace leaves it, so remove
+  that one by hand. `honeycomb prune` lists what is left at any time.
+  `honeycomb comb` also counts stray changes: jj changes off `main` that no
+  bookmark or workspace leads to, such as a commit made in the shared
+  checkout. Give each a topic or abandon it; never leave one. Then offer to archive the session
   in the same turn: in the Claude desktop app, end the turn with the
   wrap-up's `archive` action as the first button; elsewhere, say in one line
   that the session can be archived. Archive only on the user's click or yes.
 - The Tangled knot on homelab (`origin`, `docs/delivery/tangled.md`) hosts
-  `main`, `luvus/integration`, and any branch pushed for review; its
-  repository is `schlich.tngl.sh/dotfiles` on tangled.org, and
+  `main` and the `push-*` bookmarks of changes being gated; its repository
+  is `schlich.tngl.sh/dotfiles` on tangled.org, and
   `hosts/homelab/tangled.nix` names its URLs and DIDs. Open a pull request
-  on tangled.org from a task branch when the user wants review, but deliver
-  through `luvus-deliver`, never Tangled's merge button. GitHub
+  on tangled.org from a pushed change when the user wants review, but
+  deliver through `luvus-deliver`, never Tangled's merge button. GitHub
   (`github` remote) is a read-only mirror of `main` that `luvus-deliver`
   pushes; nothing builds, gates, or merges there.
 - The Tangled spindle on homelab is the gating CI. Its `gate` workflow
   (`.tangled/workflows/gate.yml`) builds `gateChecks.x86_64-linux` on every
-  push of a `luvus/*` branch or a `push-*` bookmark (what
-  `jj git push --change` makes) and on pull requests, in a microVM that reads
+  push of a `push-*` bookmark (what `jj git push --change` makes) and on
+  pull requests, one run at a time, in a microVM that reads
   homelab's cache and imports what it builds into homelab's store, which
   homelab's cache serves to asus. `checkmate.yml` checks formatting beside
   it, and `remote-checks.yml` builds `remoteChecks` (the headless system,
@@ -445,23 +422,23 @@ quality gate and the spindle's `gate` workflow build.
 
 ### Continuous integration and merge-conflict policy
 
-Keep active work continuously integrated: start each task from
-`trunk()` or `luvus/integration`, rebase a long-running task onto
-`trunk()` (`jj rebase -b @ -d 'trunk()'`) when it falls behind or
-conflicts, and never let two concurrent actors share one worktree. luvus's merge gate integrates finished tasks one at a time in its
-own worktree, and `luvus-deliver` moves `main` only to a commit the
-spindle's gate passed.
+Keep active work continuously integrated: start each topic from `trunk()`,
+rebase a long-running one onto `trunk()` (`jj rebase -b @ -d 'trunk()'`)
+when it falls behind or conflicts, and never let two concurrent actors share
+one workspace. `luvus-deliver --rev` rebases a stack onto `trunk()` itself
+and moves `main` only to a commit the spindle's gate passed, one delivery at
+a time on the spindle.
 
 Resolve merge conflicts automatically when the intended result is clear,
-preserving the changes from both sides. When `luvus task merge` reports a
-conflict, resolve it in the task's worktree, rerun the relevant checks and
-gate, and merge again. Ask the user only when the resolution requires a
-product decision or the intended behavior is unclear; keep the task
-`blocked` until that decision arrives.
+preserving the changes from both sides. When a rebase onto `trunk()` leaves
+conflicts, resolve them in the topic's workspace, rerun the relevant checks,
+and deliver again. Ask the user only when the resolution requires a product
+decision or the intended behavior is unclear, and deliver nothing until
+that decision arrives.
 
-Order dependent work with task dependencies (`--deps`): a dependent task
-waits until its dependency is merged into `luvus/integration`. Keep
-unrelated, conflict-free work in separate tasks.
+Stack dependent work: a change that needs another goes on top of it, and
+the top change delivers both. Keep unrelated, conflict-free work in
+separate topics.
 
 ## Agents
 
@@ -472,7 +449,7 @@ unrelated, conflict-free work in separate tasks.
 - Escalate configuration edits, conflicts, failed validation, Git mutations,
   forge writes, and delivery decisions to the primary agent.
 - Hand work between agents with luvus (`luvus agent prompt`, `read`, `keys`,
-  and `fork`), and coordinate parallel tasks on its orchestration board.
+  and `fork`). Parallel work is parallel topics, each in its own workspace.
 - Do not inspect `/nix/store` routinely. Prefer workspace files and Nix MCP
   package, option, and documentation queries; inspect the store only for an
   explicit user request, a specific path reported by a failure, or necessary
@@ -530,8 +507,8 @@ plans, features, bugs, specs, architecture, and releases as an IWE graph under
   they are deliberately not provider-neutral skills under `.agents/skills/`.
 - The IWE root is `docs/project/`, not `docs/`, so `iwe normalize` never
   rewrites the loose notes beside it in `docs/`.
-- The `iwe-project-graph` flake check gates the graph, in the luvus gate and
-  the spindle's `gate` workflow alike: `iwe normalize` must be a no-op,
+- The `iwe-project-graph` flake check gates the graph in the spindle's
+  `gate` workflow: `iwe normalize` must be a no-op,
   `iwe schema validate` must pass, no link may break, and a hub must include
   every document under its directory. prek's `iwe-project-graph` hook
   normalizes the graph in place first;

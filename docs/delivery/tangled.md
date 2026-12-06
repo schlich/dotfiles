@@ -1,8 +1,8 @@
 # Tangled: the knot and the spindle
 
 This repository lives on [Tangled](https://tangled.org). homelab runs both of
-its halves: the **knot**, the Git server that holds `main`,
-`luvus/integration`, and every task branch, and the **spindle**, the CI that
+its halves: the **knot**, the Git server that holds `main` and the `push-*`
+bookmarks of changes being gated, and the **spindle**, the CI that
 runs `.tangled/workflows/` on each push. GitHub keeps only a read-only mirror
 of `main`; nothing builds, gates, or merges there.
 
@@ -21,13 +21,13 @@ the knot's and spindle's hostnames, the clone URLs, and the gate's name.
 
 ## How a commit reaches main
 
-1. A task's branch, then `luvus/integration`, is pushed to the knot
-   (`origin`). The knot tells the spindle, which runs every workflow whose
-   `when` matches. `luvus-deliver --rev REV` delivers a jj change instead:
-   it rebases the change's stack onto `trunk()` when it does not contain
-   it yet (refusing commits another branch holds, undescribed changes, and
-   conflicts) and pushes it as the change's `push-*` bookmark, which it
-   deletes once `main` holds the change.
+1. `luvus-deliver --rev REV` (run by hand, or by homelab's autodeliver for
+   a change pushed with the `Deliver: auto` trailer) rebases the change's
+   stack onto `trunk()` when it does not contain it yet, refusing commits
+   another bookmark holds, undescribed changes, and conflicts, and pushes it
+   to the knot (`origin`) as the change's `push-*` bookmark, which it
+   deletes once `main` holds the change. The knot tells the spindle, which
+   runs every workflow whose `when` matches.
 1. `gate.yml` builds `gateChecks.x86_64-linux` (the flake checks, asus's
    system and home, and homelab's system) in a microVM. `checkmate.yml` checks formatting and
    Checkmate's nix-unit tests beside it and gates nothing.
@@ -54,8 +54,7 @@ What guards `main` instead:
 - The gate itself is guarded twice: the `tangled-gate` flake check, and
   luvus-deliver's `gate-guarantees` mitigation for any delivery that changes
   `.tangled/workflows/`, both fail unless `gate` still runs on every push of
-  `luvus/integration` and of jj's `push-*` bookmarks, and builds
-  `gateChecks`.
+  jj's `push-*` bookmarks and builds `gateChecks`.
 
 So agents never push `main` by hand, never pass `--force` to the knot, and
 never use Tangled's **Merge** button on a pull request: each would put a
@@ -152,14 +151,14 @@ after the delivery that adds the knot and spindle reaches homelab. Until step
    ```nu
    git remote rename origin github
    git remote add origin ssh://git@knot.tail338351.ts.net:2223/did:plc:cnyy2sz5ddr4gls245vjgbrd/dotfiles
-   git push origin main luvus/integration
+   git push origin main
    jj git fetch --remote origin
-   jj bookmark track main@origin luvus/integration@origin
+   jj bookmark track main@origin
    ```
 
-1. **Prove the gate.** Pushing `luvus/integration` starts a pipeline. Follow
-   it on the repository's Pipelines page and wait until `gate` succeeds. Then
-   resume autodeliver (`autodeliver resume`).
+1. **Prove the gate.** Pushing a change with `jj git push --change REV`
+   starts a pipeline. Follow it on the repository's Pipelines page and wait
+   until `gate` succeeds. Then resume autodeliver (`autodeliver resume`).
 
 The GitHub gate is retired: `.github/rulesets/` and `luvus-deliver`'s nixbot
 path are gone, and the spindle's `gate` is the only gate. GitHub is a

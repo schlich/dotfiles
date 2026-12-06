@@ -18,6 +18,9 @@ sources:
 
 # Deliver on ship
 
+*Superseded on 2026-12-06 by [jj delivery](jj-delivery.md): `luvus-ship` and
+`luvus/integration` are no longer part of delivery.*
+
 ## Decision
 
 Every host keeps its own `luvus/integration` branch, and only GitHub's copy is

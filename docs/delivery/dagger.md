@@ -13,7 +13,7 @@ gates nothing: `luvus-deliver` waits only for the spindle's gate
 - `flake` (`.dagger/modules/flake/main.dang`, written in Dang, Dagger's DSL)
   exposes each attribute of `checks.x86_64-linux` as one check. Running several
   at once is one `nix-fast-build --skip-cached` run, the same command as the
-  luvus gate and the spindle's gate, so an output that a binary cache already
+  spindle's gate, so an output that a binary cache already
   holds passes without being downloaded.
 - `dang-sdk` adds a staleness check for the module's generated configuration.
 
@@ -28,7 +28,7 @@ the namespaces Nix's sandbox needs, so builds run unsandboxed there.
    source a check reads is unchanged, `dagger check` returns the earlier result
    without starting a container, so a second run of an unchanged tree takes
    seconds. The same holds on one engine for any branch with that tree, such as
-   `main` fast-forwarded to a checked `luvus/integration`.
+   `main` fast-forwarded to a checked `push-*` bookmark.
 1. **The Nix store** lives in the `flake-nix` cache volume, seeded from the
    image's `/nix`, and Nix's fetcher cache lives in `flake-nix-fetchers`. A
    changed source still runs `nix-fast-build`, but only the derivations that

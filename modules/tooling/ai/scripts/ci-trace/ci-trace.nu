@@ -1,7 +1,7 @@
 #!@nu@ --no-config-file
 # ci-trace: serve a live trace timeline of the jobs that write OSC 7501
 # status reports (`LOG.status.jsonl`): ci jobs, job-log jobs such as
-# luvus-ship and luvus-deliver, system-switch, and the staged switch log.
+# luvus-deliver and autodeliver, system-switch, and the staged switch log.
 
 def main [
   ...roots: path         # Where to look for *.status.jsonl; defaults to ~/.local/state

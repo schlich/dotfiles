@@ -43,4 +43,6 @@ form](https://github.com/schlich/jj-graph/blob/main/crates/jj-shape/docs/archite
 
 [Deliver on ship](architecture/deliver-on-ship.md)
 
+[jj delivery](architecture/jj-delivery.md)
+
 [Workaround watch](architecture/workaround-watch.md)

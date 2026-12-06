@@ -1,6 +1,6 @@
 ---
 name: jj-graph-workflow
-description: Shape and ship a change in a jj repository through jj-graph's tools and jjr's lifecycle. Use when working a GitHub or Tangled issue or luvus task (luvus-issue briefings point here), when planning how to stack, split, or reorder changes, and before shipping a stack.
+description: Shape and ship a change in a jj repository through jj-graph's tools and jjr's lifecycle. Use when working a GitHub or Tangled issue (luvus-issue briefings point here), when planning how to stack, split, or reorder changes, and before shipping a stack.
 ---
 
 # jj-graph workflow
@@ -25,14 +25,14 @@ directly and keep the same order of work; the `jj` skill covers the commands.
    Done when you can name where `trunk()` is, which revisions are yours to
    rewrite, and every diagnostic jjr reports, with its fix noted for later.
    Start from the base the repository's instructions name (in the dotfiles
-   repository, `luvus/integration` when it holds `trunk()`).
+   repository, `trunk()`).
 
 2. **Read the work.** For an issue, read it and the code it touches until you
    can state the change in one sentence and list the files it reaches. When
    the issue is unclear, needs an owner's decision, or is not worth doing,
    say so and stop: on a GitHub issue with `gh issue comment`, and for a
-   Tangled issue, which agents cannot comment on, in a note on the luvus
-   task its briefing names.
+   Tangled issue, which agents cannot comment on, in your last message,
+   pushing nothing; the owner reads the session and answers on the issue.
 
 3. **Place it in the lifecycle.** Pick the phase from jjr's six and take its
    recipes from `recipe`:
@@ -66,11 +66,15 @@ directly and keep the same order of work; the `jj` skill covers the commands.
    `jjr.verify-command` in every revision, and `publish_plan`, which says
    whether each layer is ready. Done when every layer is green and ready.
    `publish_plan`'s forge commands are for repositories that publish from the
-   agent; where luvus ships, take only its readiness verdict.
+   agent; where the repository has its own delivery tool, take only its
+   readiness verdict.
 
-6. **Ship.** In a luvus task worktree, `luvus-ship --task $LUVUS_TASK_ID`
-   gates, merges, and delivers; run it as a background job and report its
-   outcome. Elsewhere, follow the repository's own publishing instructions.
+6. **Ship.** Follow the repository's own publishing instructions. In the
+   dotfiles repository, add the trailer line `Deliver: auto` to the top
+   change's description and push it with `jj git push --change TOP`, for
+   homelab's autodeliver to gate and deliver; or run
+   `luvus-deliver --repo . --rev TOP` as a background job and report its
+   outcome.
 
 ## Recovery
 
@@ -87,4 +91,4 @@ jjr refuses these, so plan around them: rewriting `immutable()` history or
 anything under `trunk()`, `--ignore-immutable`, stacking on a divergent
 change, editing a megamerge directly (work in a child and `absorb`), and
 writing with raw Git in a colocated repository. Publishing is the shipping
-tool's job: push nothing yourself.
+tool's job: push nothing yourself beyond what step 6 names.

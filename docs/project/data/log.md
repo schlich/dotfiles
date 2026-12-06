@@ -10,6 +10,14 @@ to the current day's group.
   service, published on the tailnet at `https://homelab.TAILNET:4096` for the
   desktop app on asus (paired with `opencode pair`); the `opencode-server` user
   unit every home ran is gone.
+- **Architecture**: Recorded [jj delivery](architecture/jj-delivery.md): a jj
+  change, pushed as its `push-*` bookmark, is the unit of delivery, through
+  `luvus-deliver --rev` or homelab's autodeliver; `luvus-jj`, `luvus-ship`,
+  `luvus-task-start`, and `luvus-autopilot` are gone, and the gate no longer
+  runs on `luvus/*`. It supersedes luvus jj workspaces and Deliver on ship.
+- **Delivery**: Pinned the spindle guest's NixOS label, so homelab's staged
+  switches no longer restart the spindle and cancel the gate it is running.
+- **Tooling**: Removed the `honeycomb-census` flake check and its baseline.
 
 ## 2026-12-05
 

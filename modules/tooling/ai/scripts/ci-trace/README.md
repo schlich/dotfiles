@@ -1,8 +1,8 @@
 # ci-trace
 
 A live trace timeline, in the browser, of the jobs that report their progress
-as OSC 7501 program status: `ci` jobs, `job-log` jobs such as `luvus-ship` and
-`luvus-deliver`, `system-switch`, and nixos-switch-main's staged switches. It
+as OSC 7501 program status: `ci` jobs, `job-log` jobs such as `luvus-deliver`
+and autodeliver's deliveries, `system-switch`, and nixos-switch-main's staged switches. It
 reads the same `LOG.status.jsonl` that `watch-job` follows, and shows each
 phase as a bar from its first `working` report to `done` or `error`.
 

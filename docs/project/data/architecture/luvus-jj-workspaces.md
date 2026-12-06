@@ -21,6 +21,9 @@ sources:
 
 # luvus jj workspaces
 
+*Superseded on 2026-12-06 by [jj delivery](jj-delivery.md): luvus no longer
+gates, merges, or delivers, and `luvus-jj` is gone.*
+
 On 2026-10-20 this repository moved from jj and `ci` to Git and luvus. luvus
 made each task a plain Git worktree under `~/.luvus/worktrees/`, which jj could
 not see, and in every other jj repository the jj write guard refused the Git
