@@ -9,6 +9,7 @@
 {
   config,
   lib,
+  pkgs,
   ...
 }:
 
@@ -56,6 +57,33 @@ in
     ];
 
     users.users.${cfg.user}.linger = mkIf cfg.linger true;
+
+    # T3's server-side Preview browser downloads Chrome's `chrome-headless-shell`
+    # binary under ~/.t3/tools/chrome-headless-shell/. Expose the shared
+    # libraries it links against through nix-ld (matching `t3 browser setup`'s
+    # library list plus nspr) instead of setting LD_LIBRARY_PATH on the server
+    # unit, which would leak into spawned Nix-wrapped agents and terminals.
+    programs.nix-ld = {
+      enable = true;
+      libraries = with pkgs; [
+        alsa-lib
+        at-spi2-core
+        dbus
+        expat
+        glib
+        libgbm
+        libx11
+        libxcb
+        libxcomposite
+        libxdamage
+        libxext
+        libxfixes
+        libxkbcommon
+        libxrandr
+        nspr
+        nss
+      ];
+    };
 
     # Serve, not Funnel: only tailnet devices reach the server.
     dotfiles.tailscale.https.t3code.port = cfg.port;

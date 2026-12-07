@@ -227,6 +227,39 @@ let
         serve = true;
       };
     };
+
+    testT3codePreviewBrowserLibrariesAreInNixLd = {
+      expr =
+        let
+          names = map (pkg: pkg.pname or pkg.name) config.programs.nix-ld.libraries;
+          required = [
+            "alsa-lib"
+            "at-spi2-core"
+            "dbus"
+            "expat"
+            "glib"
+            "mesa-libgbm"
+            "libx11"
+            "libxcb"
+            "libxcomposite"
+            "libxdamage"
+            "libxext"
+            "libxfixes"
+            "libxkbcommon"
+            "libxrandr"
+            "nspr"
+            "nss"
+          ];
+        in
+        {
+          nixLd = config.programs.nix-ld.enable;
+          missing = lib.filter (pkg: !(lib.elem pkg names)) required;
+        };
+      expected = {
+        nixLd = true;
+        missing = [ ];
+      };
+    };
   };
 
   # Executor stays on loopback inside Podman and is published privately on the

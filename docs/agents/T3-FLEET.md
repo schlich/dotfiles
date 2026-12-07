@@ -103,6 +103,12 @@ Where it is declared:
   admin pairing token, its link and a QR code at every start, on stdout with
   the log. The unit's wrapper drops those lines and keeps the rest
   (`t3f logs`).
+- **Headless preview browser via nix-ld.** T3's server-side Preview browser
+  downloads `chrome-headless-shell` into `~/.t3/tools/chrome-headless-shell/`.
+  `modules/nixos/services/user-servers/t3code.nix` exposes the shared
+  libraries it links against through `programs.nix-ld.libraries` so preview
+  automation works on NixOS without `t3 browser setup` or polluting
+  `LD_LIBRARY_PATH` for spawned agents.
 - **Explicit PATH.** T3 reads PATH from the login shell with `nu -ilc`,
   which works without a terminal now that Home Manager's gpg-agent
   integration wraps its `tty` call in `try`. The unit still sets its own
